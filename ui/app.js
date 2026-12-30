@@ -1,48 +1,47 @@
 (() => {
   'use strict';
 
+  // Calibrated live on ZEB-MAX NINJA 200 (FW 05.05, yc500, ID 0x02B4)
+  // Flag 0x07 = Fixed Custom RGB, Flag 0x08 = Dazzle / Rainbow
+  // Inactive/unused modes (3, 20, 22, 25) removed.
   const MODES = [
     { id: 0, name: 'Off', ext: false },
     { id: 1, name: 'Constant', ext: false },
     { id: 2, name: 'Breathing', ext: false },
-    { id: 3, name: 'Neon', ext: false },
-    { id: 4, name: 'Wave', ext: false },
+    { id: 4, name: 'Wave (L→R)', ext: false },
     { id: 5, name: 'Ripple', ext: false },
     { id: 6, name: 'Raindrop', ext: false },
-    { id: 7, name: 'Snake', ext: false },
+    { id: 7, name: 'Snake (Zig-Zag)', ext: false },
     { id: 8, name: 'Reactive', ext: false },
     { id: 9, name: 'Converge', ext: false },
-    { id: 10, name: 'Sine Wave', ext: false },
-    { id: 11, name: 'Kaleidoscope', ext: false },
+    { id: 10, name: 'Spiral', ext: false },
+    { id: 11, name: 'Center Outward', ext: false },
     { id: 12, name: 'Line Wave', ext: false },
     { id: 13, name: 'User Picture', ext: false },
     { id: 14, name: 'Laser', ext: false },
-    { id: 15, name: 'Circle Wave', ext: false },
-    { id: 16, name: 'Rainbow', ext: false },
-    { id: 17, name: 'Rain Down', ext: false },
+    { id: 15, name: 'Split Wave', ext: false },
+    { id: 16, name: 'Twinkle', ext: false },
+    { id: 17, name: 'Diagonal Drop', ext: false },
     { id: 18, name: 'Meteor', ext: true },
-    { id: 19, name: 'Reactive Off', ext: true },
-    { id: 20, name: 'Music Patterns', ext: true },
-    { id: 21, name: 'Screen Sync', ext: true },
-    { id: 22, name: 'Music Bars', ext: true },
-    { id: 23, name: 'Train', ext: true },
-    { id: 24, name: 'Fireworks', ext: true },
-    { id: 25, name: 'Per-Key Color', ext: true }
+    { id: 19, name: 'Static', ext: true },
+    { id: 21, name: 'Static (Alt)', ext: true },
+    { id: 23, name: 'Ping-Pong Wave', ext: true },
+    { id: 24, name: 'Bottom-Left Wave', ext: true }
   ];
 
   const THEMES = [
-    { id: 'cyberpunk', name: 'Cyberpunk Cyan', mode: 1, speed: 2, brightness: 4, flag: 8, variant: 0, hex: '#00FFFF', grad: 'linear-gradient(90deg,#00ffff,#ff00aa)' },
-    { id: 'vapor', name: 'Vaporwave', mode: 4, speed: 2, brightness: 4, flag: 8, variant: 0, hex: '#FF2A9D', grad: 'linear-gradient(90deg,#ff2a9d,#7c3aed,#00e5ff)' },
-    { id: 'fireworks', name: 'Fireworks Show', mode: 24, speed: 3, brightness: 4, flag: 7, variant: 0, hex: '#FFAA00', grad: 'linear-gradient(90deg,#ff3b30,#ffaa00,#00ffff)' },
-    { id: 'meteor', name: 'Meteor Shower', mode: 18, speed: 3, brightness: 4, flag: 8, variant: 0, hex: '#60A5FA', grad: 'linear-gradient(90deg,#1d4ed8,#60a5fa,#e0f2fe)' },
-    { id: 'matrix', name: 'Emerald Matrix', mode: 17, speed: 3, brightness: 4, flag: 8, variant: 0, hex: '#00FF66', grad: 'linear-gradient(90deg,#052e16,#00ff66,#86efac)' },
-    { id: 'lava', name: 'Molten Amber', mode: 2, speed: 1, brightness: 4, flag: 8, variant: 0, hex: '#FF5500', grad: 'linear-gradient(90deg,#7f1d1d,#ff5500,#facc15)' },
-    { id: 'arctic', name: 'Arctic Studio', mode: 1, speed: 1, brightness: 3, flag: 8, variant: 0, hex: '#CFE8FF', grad: 'linear-gradient(90deg,#60a5fa,#cfe8ff,#ffffff)' },
-    { id: 'blood', name: 'Blood Moon', mode: 2, speed: 1, brightness: 4, flag: 8, variant: 0, hex: '#FF1133', grad: 'linear-gradient(90deg,#450a0a,#ff1133,#fb7185)' },
-    { id: 'violet', name: 'Ultraviolet', mode: 15, speed: 2, brightness: 4, flag: 8, variant: 0, hex: '#A855F7', grad: 'linear-gradient(90deg,#4c1d95,#a855f7,#ec4899)' },
-    { id: 'gold', name: 'Royal Gold', mode: 1, speed: 1, brightness: 4, flag: 8, variant: 0, hex: '#FFB700', grad: 'linear-gradient(90deg,#78350f,#ffb700,#fef08a)' },
-    { id: 'rainbow', name: 'Prism Wave', mode: 16, speed: 3, brightness: 4, flag: 7, variant: 0, hex: '#00E5FF', grad: 'linear-gradient(90deg,#ef4444,#eab308,#22c55e,#06b6d4,#8b5cf6)' },
-    { id: 'stealth', name: 'Stealth Desk', mode: 1, speed: 0, brightness: 1, flag: 8, variant: 0, hex: '#FF9E44', grad: 'linear-gradient(90deg,#291808,#ff9e44,#523112)' }
+    { id: 'cyberpunk', name: 'Cyberpunk Cyan', mode: 1, speed: 2, brightness: 4, flag: 7, variant: 0, hex: '#00FFFF', grad: 'linear-gradient(90deg,#00ffff,#ff00aa)' },
+    { id: 'vapor', name: 'Vaporwave', mode: 4, speed: 2, brightness: 4, flag: 7, variant: 0, hex: '#FF2A9D', grad: 'linear-gradient(90deg,#ff2a9d,#7c3aed,#00e5ff)' },
+    { id: 'blwave', name: 'Corner Wave', mode: 24, speed: 3, brightness: 4, flag: 7, variant: 0, hex: '#FFAA00', grad: 'linear-gradient(90deg,#ff3b30,#ffaa00,#00ffff)' },
+    { id: 'meteor', name: 'Meteor Shower', mode: 18, speed: 3, brightness: 4, flag: 7, variant: 0, hex: '#60A5FA', grad: 'linear-gradient(90deg,#1d4ed8,#60a5fa,#e0f2fe)' },
+    { id: 'matrix', name: 'Emerald Drop', mode: 17, speed: 3, brightness: 4, flag: 7, variant: 0, hex: '#00FF66', grad: 'linear-gradient(90deg,#052e16,#00ff66,#86efac)' },
+    { id: 'lava', name: 'Molten Amber', mode: 2, speed: 1, brightness: 4, flag: 7, variant: 0, hex: '#FF5500', grad: 'linear-gradient(90deg,#7f1d1d,#ff5500,#facc15)' },
+    { id: 'arctic', name: 'Arctic Studio', mode: 1, speed: 1, brightness: 3, flag: 7, variant: 0, hex: '#CFE8FF', grad: 'linear-gradient(90deg,#60a5fa,#cfe8ff,#ffffff)' },
+    { id: 'blood', name: 'Blood Moon', mode: 2, speed: 1, brightness: 4, flag: 7, variant: 0, hex: '#FF1133', grad: 'linear-gradient(90deg,#450a0a,#ff1133,#fb7185)' },
+    { id: 'violet', name: 'Split Violet', mode: 15, speed: 2, brightness: 4, flag: 7, variant: 0, hex: '#A855F7', grad: 'linear-gradient(90deg,#4c1d95,#a855f7,#ec4899)' },
+    { id: 'gold', name: 'Royal Gold', mode: 1, speed: 1, brightness: 4, flag: 7, variant: 0, hex: '#FFB700', grad: 'linear-gradient(90deg,#78350f,#ffb700,#fef08a)' },
+    { id: 'rainbow', name: 'Prism Wave', mode: 4, speed: 3, brightness: 4, flag: 8, variant: 0, hex: '#00E5FF', grad: 'linear-gradient(90deg,#ef4444,#eab308,#22c55e,#06b6d4,#8b5cf6)' },
+    { id: 'stealth', name: 'Stealth Desk', mode: 1, speed: 0, brightness: 1, flag: 7, variant: 0, hex: '#FF9E44', grad: 'linear-gradient(90deg,#291808,#ff9e44,#523112)' }
   ];
 
   const SWATCHES = ['#00FFFF', '#FF00AA', '#00FF66', '#FF5500', '#FFB700', '#A855F7', '#3B82F6', '#FF1133', '#FFFFFF', '#CFE8FF', '#84CC16', '#EC4899'];
@@ -92,7 +91,7 @@
     mode: 1,
     speed: 2,
     brightness: 4,
-    flag: 8,
+    flag: 7,
     variant: 0,
     hex: '#00FFFF',
     sideMode: 1,
@@ -303,7 +302,7 @@
     const speedFactor = 0.55 + state.speed * 0.65;
     const bri = state.brightness / 4;
     const baseRgb = hexToRgb(state.hex);
-    const isDazzle = state.flag === 7;
+    const isDazzle = state.flag === 8;
     const showPaint = state.activeTab === 'perkey' || state.mode === 13 || state.mode === 25;
 
     // Trim old ripples
@@ -330,82 +329,102 @@
       } else {
         k.el.classList.remove('paint-mode');
         switch (state.mode) {
-          case 0: a = 0; break;
-          case 1: rgb = isDazzle ? hslToRgb((t * 50 * speedFactor) % 360, 1, 0.5) : baseRgb; break;
+          case 0:
+          case 3:
+          case 20:
+          case 22:
+          case 25:
+            a = 0; break;
+          case 1:
+          case 19:
+          case 21:
+            rgb = isDazzle ? hslToRgb((t * 50 * speedFactor) % 360, 1, 0.5) : baseRgb; break;
           case 2: {
-            const p = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.2 * speedFactor));
+            const p = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(t * 2.2 * speedFactor));
             rgb = isDazzle ? hslToRgb((t * 35 * speedFactor) % 360, 1, 0.5) : baseRgb;
             a = bri * p;
             break;
           }
-          case 3: rgb = hslToRgb((t * 90 * speedFactor) % 360, 1, 0.5); break;
           case 4:
-          case 16:
-          case 12:
-            rgb = hslToRgb(((k.cx * 320) - t * 110 * speedFactor + 3600) % 360, 1, 0.5);
-            break;
-          case 10: {
-            const w = 0.5 + 0.5 * Math.sin(k.cx * 8 - t * 3.5 * speedFactor + k.cy * 2);
-            rgb = isDazzle ? hslToRgb((k.cx * 280 + t * 80) % 360, 1, 0.5) : baseRgb;
-            a = bri * (0.2 + 0.8 * w);
+          case 12: {
+            const w = 0.5 + 0.5 * Math.sin(k.cx * 7 - t * 3.8 * speedFactor);
+            rgb = isDazzle ? hslToRgb(((k.cx * 320) - t * 110 * speedFactor + 3600) % 360, 1, 0.5) : baseRgb;
+            a = isDazzle ? bri : bri * (0.15 + 0.85 * w);
             break;
           }
-          case 11:
-          case 15: {
-            const dx = k.cx - 0.5, dy = (k.cy - 0.5) * 0.7;
-            const d = Math.hypot(dx, dy);
-            const ang = Math.atan2(dy, dx) * 57.3;
-            rgb = hslToRgb(((d * 420 + ang - t * 140 * speedFactor) % 360 + 360) % 360, 1, 0.5);
-            break;
-          }
-          case 14: {
-            const wave = Math.sin(k.cx * 12 - t * 6 * speedFactor);
-            a = bri * (wave > 0.6 ? 1 : 0.14);
-            rgb = isDazzle ? hslToRgb((k.cy * 200 + t * 120) % 360, 1, 0.55) : baseRgb;
-            break;
-          }
-          case 17:
-          case 6: {
-            const drop = ((k.cy * 4 + k.col * 0.37 - t * 2.2 * speedFactor) % 1 + 1) % 1;
-            a = bri * (drop < 0.25 ? 1 : Math.max(0.08, 1 - drop * 1.4));
-            rgb = isDazzle ? hslToRgb((k.col * 28 + t * 50) % 360, 1, 0.55) : baseRgb;
-            break;
-          }
-          case 18:
           case 23: {
-            const head = ((t * 0.7 * speedFactor + k.visRow * 0.18) % 1.2) - 0.1;
-            const dist = head - k.cx;
-            a = bri * (dist >= 0 && dist < 0.32 ? 1 - dist / 0.32 : 0.08);
+            const pos = 0.5 + 0.5 * Math.sin(t * 2.2 * speedFactor);
+            const dist = Math.abs(k.cx - pos);
+            a = bri * Math.max(0.08, 1 - dist * 4.2);
+            rgb = isDazzle ? hslToRgb((k.cx * 300 + t * 90) % 360, 1, 0.5) : baseRgb;
             break;
           }
           case 24: {
-            const burst = (Math.sin(t * 5 * speedFactor + k.col * 1.9 + k.visRow * 3.1) * 0.5 + 0.5);
-            a = bri * (burst > 0.78 ? 1 : burst * 0.25);
-            rgb = hslToRgb((k.col * 45 + k.visRow * 70 + t * 90) % 360, 1, 0.55);
+            const diag = ((k.cx + (1 - k.cy)) * 0.5);
+            const w = 0.5 + 0.5 * Math.sin(diag * 7 - t * 3.8 * speedFactor);
+            a = bri * (0.12 + 0.88 * w);
+            rgb = isDazzle ? hslToRgb((diag * 320 - t * 100 + 3600) % 360, 1, 0.5) : baseRgb;
             break;
           }
-          case 20:
-          case 22: {
-            const hBar = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 6 * speedFactor + k.col * 0.75));
-            const lit = (1 - k.cy) <= hBar;
-            a = bri * (lit ? 1 : 0.08);
-            rgb = hslToRgb(200 - (1 - k.cy) * 160, 1, 0.5);
+          case 10: {
+            const dx = k.cx - 0.5, dy = (k.cy - 0.5) * 0.7;
+            const ang = Math.atan2(dy, dx) * 57.3;
+            const d = Math.hypot(dx, dy);
+            const w = 0.5 + 0.5 * Math.sin((ang * 0.05) + d * 8 - t * 4.2 * speedFactor);
+            a = bri * (0.15 + 0.85 * w);
+            rgb = isDazzle ? hslToRgb(((d * 420 + ang - t * 140 * speedFactor) % 360 + 360) % 360, 1, 0.5) : baseRgb;
+            break;
+          }
+          case 11: {
+            const d = Math.abs(k.cx - 0.5) * 2;
+            const s = 0.5 + 0.5 * Math.sin(d * 7 - t * 3.8 * speedFactor);
+            a = bri * (0.15 + 0.85 * s);
+            rgb = isDazzle ? hslToRgb((d * 280 - t * 110 + 3600) % 360, 1, 0.5) : baseRgb;
             break;
           }
           case 9: {
             const d = Math.abs(k.cx - 0.5) * 2;
-            const s = 0.5 + 0.5 * Math.sin(d * 8 - t * 4 * speedFactor);
-            a = bri * (0.18 + 0.82 * s);
+            const s = 0.5 + 0.5 * Math.sin(d * 7 + t * 3.8 * speedFactor);
+            a = bri * (0.15 + 0.85 * s);
+            rgb = isDazzle ? hslToRgb((d * 280 + t * 110) % 360, 1, 0.5) : baseRgb;
+            break;
+          }
+          case 15: {
+            const dir = k.cx < 0.5 ? 1 : -1;
+            const w = 0.5 + 0.5 * Math.sin(k.cy * 7 + dir * t * 3.8 * speedFactor);
+            a = bri * (0.15 + 0.85 * w);
+            rgb = isDazzle ? hslToRgb((k.cy * 260 + dir * t * 90 + 3600) % 360, 1, 0.5) : baseRgb;
+            break;
+          }
+          case 16:
+          case 6: {
+            const sp = (Math.sin(t * (state.mode === 16 ? 5 : 3.2) * speedFactor + k.col * 2.3 + k.visRow * 4.1) * 0.5 + 0.5);
+            a = bri * (sp > 0.72 ? 1 : sp * 0.18);
+            rgb = isDazzle ? hslToRgb((k.col * 45 + k.visRow * 70 + t * 80) % 360, 1, 0.55) : baseRgb;
+            break;
+          }
+          case 17: {
+            const drop = (((k.cx * 0.6 + k.cy * 1.4) * 3 - t * 1.8 * speedFactor) % 1 + 1) % 1;
+            a = bri * (drop < 0.25 ? 1 : Math.max(0.08, 1 - drop * 1.4));
+            rgb = isDazzle ? hslToRgb((k.col * 28 + t * 60) % 360, 1, 0.55) : baseRgb;
+            break;
+          }
+          case 18: {
+            const head = ((t * 0.8 * speedFactor + k.visRow * 0.37) % 1.25) - 0.1;
+            const dist = head - k.cx;
+            a = bri * (dist >= 0 && dist < 0.30 ? 1 - dist / 0.30 : 0.08);
+            rgb = isDazzle ? hslToRgb((k.visRow * 60 + t * 90) % 360, 1, 0.55) : baseRgb;
             break;
           }
           case 7: {
             const snakeIdx = Math.floor((t * 16 * speedFactor) % state.keys.length);
             const delta = (i - snakeIdx + state.keys.length) % state.keys.length;
             a = bri * (delta < 14 ? 1 - delta / 14 : 0.06);
+            rgb = isDazzle ? hslToRgb((i * 12 + t * 80) % 360, 1, 0.55) : baseRgb;
             break;
           }
           default:
-            a = bri * (state.mode === 5 || state.mode === 8 || state.mode === 19 ? 0.22 : 0.88);
+            a = bri * (state.mode === 5 || state.mode === 8 || state.mode === 14 ? 0.18 : 0.85);
             break;
         }
       }
@@ -549,7 +568,7 @@
       b1.setAttribute('aria-label', `Color ${hex}`);
       b1.addEventListener('click', () => {
         state.hex = hex;
-        state.flag = 8;
+        state.flag = 7;
         updateSummaryUI();
         scheduleAutoApply();
       });

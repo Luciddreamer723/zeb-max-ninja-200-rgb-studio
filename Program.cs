@@ -260,18 +260,18 @@ namespace ZebMaxNinjaRgbStudio
 
         public static readonly List<LedPreset> BuiltinThemes = new List<LedPreset>
         {
-            new LedPreset { name = "Cyberpunk Cyan", mode = 1, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#00FFFF" },
-            new LedPreset { name = "Vaporwave", mode = 4, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#FF2A9D" },
-            new LedPreset { name = "Fireworks Show", mode = 24, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#FFAA00" },
-            new LedPreset { name = "Meteor Shower", mode = 18, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#60A5FA" },
-            new LedPreset { name = "Emerald Matrix", mode = 17, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#00FF66" },
-            new LedPreset { name = "Molten Amber", mode = 2, speed = 1, brightness = 4, flag = 8, variant = 0, hex = "#FF5500" },
-            new LedPreset { name = "Arctic Studio", mode = 1, speed = 1, brightness = 3, flag = 8, variant = 0, hex = "#CFE8FF" },
-            new LedPreset { name = "Blood Moon", mode = 2, speed = 1, brightness = 4, flag = 8, variant = 0, hex = "#FF1133" },
-            new LedPreset { name = "Ultraviolet", mode = 15, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#A855F7" },
-            new LedPreset { name = "Royal Gold", mode = 1, speed = 1, brightness = 4, flag = 8, variant = 0, hex = "#FFB700" },
-            new LedPreset { name = "Prism Wave", mode = 16, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#00E5FF" },
-            new LedPreset { name = "Stealth Desk", mode = 1, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FF9E44" }
+            new LedPreset { name = "Cyberpunk Cyan", mode = 1, speed = 2, brightness = 4, flag = 7, variant = 0, hex = "#00FFFF" },
+            new LedPreset { name = "Vaporwave", mode = 4, speed = 2, brightness = 4, flag = 7, variant = 0, hex = "#FF2A9D" },
+            new LedPreset { name = "Fireworks Show", mode = 24, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#FFAA00" },
+            new LedPreset { name = "Meteor Shower", mode = 18, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#60A5FA" },
+            new LedPreset { name = "Emerald Matrix", mode = 17, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#00FF66" },
+            new LedPreset { name = "Molten Amber", mode = 2, speed = 1, brightness = 4, flag = 7, variant = 0, hex = "#FF5500" },
+            new LedPreset { name = "Arctic Studio", mode = 1, speed = 1, brightness = 3, flag = 7, variant = 0, hex = "#CFE8FF" },
+            new LedPreset { name = "Blood Moon", mode = 2, speed = 1, brightness = 4, flag = 7, variant = 0, hex = "#FF1133" },
+            new LedPreset { name = "Ultraviolet", mode = 15, speed = 2, brightness = 4, flag = 7, variant = 0, hex = "#A855F7" },
+            new LedPreset { name = "Royal Gold", mode = 1, speed = 1, brightness = 4, flag = 7, variant = 0, hex = "#FFB700" },
+            new LedPreset { name = "Prism Wave", mode = 16, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#00E5FF" },
+            new LedPreset { name = "Stealth Desk", mode = 1, speed = 0, brightness = 1, flag = 7, variant = 0, hex = "#FF9E44" }
         };
 
         public static void ParseHex(string hex, out int r, out int g, out int b)
@@ -1041,17 +1041,17 @@ namespace ZebMaxNinjaRgbStudio
                 hotkeysEnabled = true,
                 rules = new List<AppRule>
                 {
-                    new AppRule { process = "Code", enabled = true, mode = 1, speed = 1, brightness = 3, flag = 8, variant = 0, hex = "#CFE8FF", label = "Arctic Studio" },
-                    new AppRule { process = "vlc", enabled = true, mode = 1, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FF9E44", label = "Stealth Desk" },
-                    new AppRule { process = "VALORANT-Win64-Shipping", enabled = true, mode = 1, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#FFB700", label = "Royal Gold" }
+                    new AppRule { process = "Code", enabled = true, mode = 1, speed = 1, brightness = 3, flag = 7, variant = 0, hex = "#CFE8FF", label = "Arctic Studio" },
+                    new AppRule { process = "vlc", enabled = true, mode = 1, speed = 0, brightness = 1, flag = 7, variant = 0, hex = "#FF9E44", label = "Stealth Desk" },
+                    new AppRule { process = "VALORANT-Win64-Shipping", enabled = true, mode = 1, speed = 2, brightness = 4, flag = 7, variant = 0, hex = "#FFB700", label = "Royal Gold" }
                 },
                 hotkeys = new List<HotkeySlot>
                 {
-                    new HotkeySlot { id = 1, combo = "Ctrl+Alt+1", enabled = true, label = "Cyberpunk Cyan", mode = 1, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#00FFFF" },
-                    new HotkeySlot { id = 2, combo = "Ctrl+Alt+2", enabled = true, label = "Fireworks Show", mode = 24, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#FFAA00" },
-                    new HotkeySlot { id = 3, combo = "Ctrl+Alt+3", enabled = true, label = "Emerald Matrix", mode = 17, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#00FF66" },
-                    new HotkeySlot { id = 4, combo = "Ctrl+Alt+4", enabled = true, label = "Arctic Studio", mode = 1, speed = 1, brightness = 3, flag = 8, variant = 0, hex = "#CFE8FF" },
-                    new HotkeySlot { id = 5, combo = "Ctrl+Alt+5", enabled = true, label = "Stealth Desk", mode = 1, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FF9E44" }
+                    new HotkeySlot { id = 1, combo = "Ctrl+Alt+1", enabled = true, label = "Cyberpunk Cyan", mode = 1, speed = 2, brightness = 4, flag = 7, variant = 0, hex = "#00FFFF" },
+                    new HotkeySlot { id = 2, combo = "Ctrl+Alt+2", enabled = true, label = "Fireworks Show", mode = 24, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#FFAA00" },
+                    new HotkeySlot { id = 3, combo = "Ctrl+Alt+3", enabled = true, label = "Emerald Matrix", mode = 17, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#00FF66" },
+                    new HotkeySlot { id = 4, combo = "Ctrl+Alt+4", enabled = true, label = "Arctic Studio", mode = 1, speed = 1, brightness = 3, flag = 7, variant = 0, hex = "#CFE8FF" },
+                    new HotkeySlot { id = 5, combo = "Ctrl+Alt+5", enabled = true, label = "Stealth Desk", mode = 1, speed = 0, brightness = 1, flag = 7, variant = 0, hex = "#FF9E44" }
                 }
             };
         }

@@ -136,8 +136,8 @@
               <div class="field">
                 <label for="select-flag">Color Source Flag</label>
                 <select id="select-flag">
-                  <option value="8" selected>0x08 — Custom RGB (solid / tinted)</option>
-                  <option value="7">0x07 — Dazzle / Rainbow cycle</option>
+                  <option value="7" selected>0x07 — Fixed Custom RGB (yc500 default)</option>
+                  <option value="8">0x08 — Dazzle / Rainbow (swapped on some FW)</option>
                   <option value="0">0x00 — Palette 0 / Red (or Mode 22/23 alt)</option>
                   <option value="1">0x01 — Palette 1</option>
                   <option value="2">0x02 — Palette 2</option>
@@ -179,10 +179,10 @@
 
           <div class="card card-modes">
             <div class="card-head">
-              <h2>All 26 Lighting Modes</h2>
+              <h2>Calibrated Lighting Modes</h2>
               <div class="filter-pills" role="group" aria-label="Filter modes">
-                <button type="button" class="pill active" data-mode-filter="all">All (26)</button>
-                <button type="button" class="pill" data-mode-filter="ext">Extended (18–25)</button>
+                <button type="button" class="pill active" data-mode-filter="all">All (22)</button>
+                <button type="button" class="pill" data-mode-filter="ext">Extended (18–24)</button>
               </div>
             </div>
             <div class="modes-grid" id="modes-grid"></div>

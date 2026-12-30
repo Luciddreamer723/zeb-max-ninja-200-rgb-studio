@@ -515,6 +515,14 @@ html, body {
 
 .tabpanel {
   grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.tabpanel[hidden] {
+  pointer-events: none;
+  z-index: 0;
 }
 
 .panel-inner {
