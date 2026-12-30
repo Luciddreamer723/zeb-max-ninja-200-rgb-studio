@@ -68,6 +68,8 @@
       <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="RGB Studio controls">
         <button type="button" role="tab" id="tab-studio" aria-selected="true" focusgroupstart data-tab="studio">Studio Effects</button>
         <button type="button" role="tab" id="tab-perkey" aria-selected="false" data-tab="perkey">Per-Key RGB</button>
+        <button type="button" role="tab" id="tab-auto" aria-selected="false" data-tab="auto">Automation</button>
+        <button type="button" role="tab" id="tab-hw" aria-selected="false" data-tab="hw">Hardware</button>
         <button type="button" role="tab" id="tab-profiles" aria-selected="false" data-tab="profiles">Profiles</button>
         <button type="button" role="tab" id="tab-diag" aria-selected="false" data-tab="diag">Diagnostics</button>
       </div>
@@ -258,16 +260,208 @@
           <div class="card card-span">
             <div class="card-head">
               <div>
-                <h2>Upload to Keyboard <span class="badge">SET_USERPIC 0x0C · Slot 0</span></h2>
-                <span class="card-note">Uses gen2 7-page format (105 ms page spacing) and switches to Mode 13. Enforces a 10 s cooldown to protect USB &amp; flash.</span>
+                <h2>Upload to Keyboard <span class="badge">SET_USERPIC 0x0C · yc500</span></h2>
+                <span class="card-note">Uses verified yc500 7-page format (384 bytes = 128 slots × RGB, 105 ms page spacing) and switches to Mode 13. Enforces a 10 s cooldown to protect USB &amp; flash.</span>
               </div>
               <div class="upload-actions">
                 <span class="mono" id="upload-cooldown">Ready</span>
                 <button type="button" class="btn btn-primary" id="btn-pk-upload">Upload &amp; Activate Mode 13</button>
               </div>
             </div>
-            <pre class="log-box mono" id="pk-log" aria-live="polite">Per-key matrix ready (126 slots × RGB = 378 bytes, column × 6 + row).
-Note: Exact slot mapping may differ slightly on FW 05.05 — test with a high-contrast preset like "FPS Gold WASD" or "Cyberpunk Split".</pre>
+            <pre class="log-box mono" id="pk-log" aria-live="polite">Per-key matrix verified from live GET_KEYMATRIX (0x89): 84 keys mapped to exact yc500 (col × 6 + row) slots.</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 3: SMART AUTOMATION -->
+      <div role="tabpanel" aria-labelledby="tab-auto" id="panel-auto" class="tabpanel" hidden="until-found">
+        <div class="panel-inner auto-layout">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2>Smart Switches</h2>
+                <span class="card-note">Flash-safe — writes only on transitions</span>
+              </div>
+              <span class="mono rotator-status" id="auto-status-text">Idle</span>
+            </div>
+
+            <div class="toggle-list">
+              <label class="switch-row">
+                <span>
+                  <strong>Auto-Switch RGB by Active App</strong>
+                  <small>Switches theme when a matching game or app is focused</small>
+                </span>
+                <input type="checkbox" switch role="switch" id="chk-auto-switch">
+              </label>
+
+              <label class="switch-row">
+                <span>
+                  <strong>Idle Auto-Dim</strong>
+                  <small>Dims keyboard when away from mouse &amp; keyboard, restores on return</small>
+                </span>
+                <input type="checkbox" switch role="switch" id="chk-idle-dim">
+              </label>
+
+              <div class="options-grid">
+                <div class="field">
+                  <label for="input-idle-min">Idle Timeout (minutes)</label>
+                  <select id="input-idle-min">
+                    <option value="1">1 minute</option>
+                    <option value="2">2 minutes</option>
+                    <option value="5" selected>5 minutes</option>
+                    <option value="10">10 minutes</option>
+                    <option value="15">15 minutes</option>
+                    <option value="30">30 minutes</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="input-idle-bri">Dimmed Brightness</label>
+                  <select id="input-idle-bri">
+                    <option value="0" selected>0 — Off</option>
+                    <option value="1">1 — Subtle glow</option>
+                    <option value="2">2 — Soft</option>
+                  </select>
+                </div>
+              </div>
+
+              <label class="switch-row">
+                <span>
+                  <strong>Global Hotkeys (Ctrl+Alt+1..5)</strong>
+                  <small>Switch themes anywhere in Windows, even fullscreen</small>
+                </span>
+                <input type="checkbox" switch role="switch" id="chk-hotkeys-enabled" checked>
+              </label>
+
+              <label class="switch-row">
+                <span>
+                  <strong>Start with Windows</strong>
+                  <small>Launches silently in the System Tray at sign-in (HKCU Run)</small>
+                </span>
+                <input type="checkbox" switch role="switch" id="chk-startup">
+              </label>
+            </div>
+
+            <div class="side-controls">
+              <button type="button" class="btn btn-primary" id="btn-auto-save">Save Automation Settings</button>
+              <span class="card-note mono" id="auto-fg-label">Foreground: —</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Global Hotkey Slots</h2>
+              <span class="card-note">Works everywhere via Win32 RegisterHotKey</span>
+            </div>
+            <div class="hotkey-list" id="hotkey-list"></div>
+          </div>
+
+          <div class="card card-span">
+            <div class="card-head">
+              <div>
+                <h2>App &amp; Game Rules</h2>
+                <span class="card-note">Match Windows process name (without .exe)</span>
+              </div>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-detect-apps">Detect Open Apps</button>
+            </div>
+
+            <form class="rule-form" id="add-rule-form">
+              <input type="text" id="rule-process" placeholder="Process name (e.g. VALORANT-Win64-Shipping)" list="open-apps-list" required>
+              <datalist id="open-apps-list"></datalist>
+              <select id="rule-theme" aria-label="Theme for app rule"></select>
+              <button type="submit" class="btn btn-primary btn-sm">Add Rule</button>
+            </form>
+
+            <div class="rules-list" id="rules-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 4: HARDWARE TWEAKS (yc500) -->
+      <div role="tabpanel" aria-labelledby="tab-hw" id="panel-hw" class="tabpanel" hidden="until-found">
+        <div class="panel-inner hw-layout">
+          <div class="card">
+            <div class="card-head">
+              <h2>Debounce &amp; Input <span class="badge">0x11 / 0x91</span></h2>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-hw-refresh">Read Hardware</button>
+            </div>
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="input-debounce">Key Debounce Time</label>
+                <span class="mono" id="val-debounce">1 ms</span>
+              </div>
+              <input type="range" id="input-debounce" min="1" max="10" step="1" value="1">
+            </div>
+            <p class="card-note" style="margin:0">Lower (1–2 ms) = fastest response for gaming. Higher (5–10 ms) = helps eliminate switch double-clicking/chatter.</p>
+            <div>
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hw-save-debounce">Apply Debounce</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="card-head compact">
+              <h3>Keyboard Options <span class="badge">0x06 / 0x86</span></h3>
+              <span class="badge" id="hw-mac-badge">Mac Mode: Off</span>
+            </div>
+            <div class="toggle-list">
+              <label class="switch-row">
+                <span><strong>Win Lock</strong><small>Disables Windows key while gaming</small></span>
+                <input type="checkbox" switch role="switch" id="chk-hw-winlock">
+              </label>
+              <label class="switch-row">
+                <span><strong>WASD ↔ Arrow Swap</strong><small>Swaps WASD with arrow keys</small></span>
+                <input type="checkbox" switch role="switch" id="chk-hw-wasdswap">
+              </label>
+              <label class="switch-row">
+                <span><strong>Auto-OS Detection (0x17)</strong><small>Automatically switches Win/Mac layout</small></span>
+                <input type="checkbox" switch role="switch" id="chk-hw-autoos">
+              </label>
+              <label class="switch-row">
+                <span><strong>Main Backlight Off</strong><small>Hardware toggle for main RGB zone</small></span>
+                <input type="checkbox" switch role="switch" id="chk-hw-ledoff">
+              </label>
+              <label class="switch-row">
+                <span><strong>Side LEDs Off</strong><small>Hardware toggle for side/chassis LEDs</small></span>
+                <input type="checkbox" switch role="switch" id="chk-hw-sidedoff">
+              </label>
+            </div>
+            <p class="card-note" style="margin:0">Safety: keyboard-lock bit (128) is intentionally excluded so you can never lock yourself out.</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Wireless Sleep Timers <span class="badge">0x12 / 0x92</span></h2>
+              <span class="card-note">Seconds (0 = never)</span>
+            </div>
+            <div class="options-grid">
+              <div class="field">
+                <label for="input-sleep-bt">Bluetooth Sleep (s)</label>
+                <input type="text" id="input-sleep-bt" class="mono" value="120">
+              </div>
+              <div class="field">
+                <label for="input-sleep-24">2.4 GHz Sleep (s)</label>
+                <input type="text" id="input-sleep-24" class="mono" value="120">
+              </div>
+              <div class="field">
+                <label for="input-deep-bt">Bluetooth Deep Sleep (s)</label>
+                <input type="text" id="input-deep-bt" class="mono" value="1800">
+              </div>
+              <div class="field">
+                <label for="input-deep-24">2.4 GHz Deep Sleep (s)</label>
+                <input type="text" id="input-deep-24" class="mono" value="1800">
+              </div>
+            </div>
+            <div class="side-controls">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-hw-save-sleep">Apply Sleep Timers</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-hw-sleep-default">Default (2m / 30m)</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="card-head compact">
+              <h3>Live Key Matrix <span class="badge">0x89</span></h3>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-hw-read-matrix">Read 128-Slot Matrix</button>
+            </div>
+            <pre class="log-box mono" id="hw-log">Click "Read Hardware" or "Read 128-Slot Matrix" to inspect live yc500 registers.</pre>
           </div>
         </div>
       </div>

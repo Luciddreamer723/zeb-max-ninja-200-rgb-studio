@@ -11,9 +11,69 @@ using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace ZebMaxNinjaRgbStudio
 {
+    static class Win32
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        public struct LASTINPUTINFO
+        {
+            public uint cbSize;
+            public uint dwTime;
+        }
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetLastInputInfo(ref LASTINPUTINFO plii);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        public static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        public const uint MOD_ALT = 0x0001;
+        public const uint MOD_CONTROL = 0x0002;
+        public const uint MOD_NOREPEAT = 0x4000;
+        public const int WM_HOTKEY = 0x0312;
+
+        public static string GetForegroundProcessName()
+        {
+            try
+            {
+                IntPtr hwnd = GetForegroundWindow();
+                if (hwnd == IntPtr.Zero) return "";
+                uint pid = 0;
+                GetWindowThreadProcessId(hwnd, out pid);
+                if (pid == 0) return "";
+                using (Process p = Process.GetProcessById((int)pid))
+                {
+                    return p.ProcessName ?? "";
+                }
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        public static double GetIdleSeconds()
+        {
+            LASTINPUTINFO info = new LASTINPUTINFO();
+            info.cbSize = (uint)Marshal.SizeOf(info);
+            if (!GetLastInputInfo(ref info)) return 0;
+            uint elapsedMs = unchecked((uint)Environment.TickCount - info.dwTime);
+            return elapsedMs / 1000.0;
+        }
+    }
+
     static class HidNative
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -83,12 +143,18 @@ namespace ZebMaxNinjaRgbStudio
         [DllImport("kernel32.dll")]
         public static extern bool CloseHandle(IntPtr handle);
 
-        public static string FindKeyboardConfigPath()
+        // Matches wired 3151:4010 first, then any other VID_3151 (e.g. 2.4 GHz dongle)
+        // exposing UsagePage=0xFFFF, Usage=0x0002, FeatureReportByteLength>=65.
+        public static string FindKeyboardConfigPath(out string vidPidOut, out bool isWirelessOut)
         {
+            vidPidOut = "3151:4010";
+            isWirelessOut = false;
             Guid hidGuid;
             HidD_GetHidGuid(out hidGuid);
             IntPtr set = SetupDiGetClassDevs(ref hidGuid, null, IntPtr.Zero, 0x12);
             if (set == new IntPtr(-1)) return null;
+            string fallbackPath = null;
+            string fallbackVidPid = null;
             try
             {
                 var data = new SP_DEVICE_INTERFACE_DATA();
@@ -106,41 +172,68 @@ namespace ZebMaxNinjaRgbStudio
                         {
                             string path = Marshal.PtrToStringUni(new IntPtr(buf.ToInt64() + 4));
                             string upper = path.ToUpperInvariant();
-                            if (upper.Contains("VID_3151&PID_4010") && upper.Contains("MI_02"))
+                            if (!upper.Contains("VID_3151&PID_")) continue;
+
+                            IntPtr probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+                            if (probe == new IntPtr(-1)) continue;
+                            try
                             {
-                                IntPtr probe = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
-                                if (probe != new IntPtr(-1))
+                                IntPtr pp;
+                                if (HidD_GetPreparsedData(probe, out pp))
                                 {
                                     try
                                     {
-                                        IntPtr pp;
-                                        if (HidD_GetPreparsedData(probe, out pp))
+                                        HIDP_CAPS caps;
+                                        if (HidP_GetCaps(pp, out caps) == 0x00110000 &&
+                                            caps.UsagePage == 0xFFFF &&
+                                            caps.Usage == 0x0002 &&
+                                            caps.FeatureReportByteLength >= 65)
                                         {
-                                            try
+                                            int pIdx = upper.IndexOf("PID_");
+                                            string pid = (pIdx >= 0 && pIdx + 8 <= upper.Length) ? upper.Substring(pIdx + 4, 4) : "????";
+                                            string vp = "3151:" + pid;
+                                            if (upper.Contains("PID_4010"))
                                             {
-                                                HIDP_CAPS caps;
-                                                if (HidP_GetCaps(pp, out caps) == 0x00110000 &&
-                                                    caps.UsagePage == 0xFFFF &&
-                                                    caps.Usage == 0x0002 &&
-                                                    caps.FeatureReportByteLength >= 65)
-                                                {
-                                                    return path;
-                                                }
+                                                vidPidOut = vp;
+                                                isWirelessOut = false;
+                                                return path;
                                             }
-                                            finally { HidD_FreePreparsedData(pp); }
+                                            if (fallbackPath == null)
+                                            {
+                                                fallbackPath = path;
+                                                fallbackVidPid = vp;
+                                            }
                                         }
                                     }
-                                    finally { CloseHandle(probe); }
+                                    finally { HidD_FreePreparsedData(pp); }
                                 }
                             }
+                            finally { CloseHandle(probe); }
                         }
                     }
                     finally { Marshal.FreeHGlobal(buf); }
                 }
             }
             finally { SetupDiDestroyDeviceInfoList(set); }
-            return null;
+
+            if (fallbackPath != null)
+            {
+                vidPidOut = fallbackVidPid;
+                isWirelessOut = true;
+            }
+            return fallbackPath;
         }
+    }
+
+    sealed class LedPreset
+    {
+        public string name;
+        public int mode;
+        public int speed; // host 0..4
+        public int brightness; // 0..4
+        public int flag; // 0..8
+        public int variant; // 0..3
+        public string hex;
     }
 
     sealed class KeyboardController
@@ -151,18 +244,49 @@ namespace ZebMaxNinjaRgbStudio
         private const int REPORT_LEN = 65;
 
         // Verified original state captured before any modifications:
-        // Mode 11 (0x0B), Speed 4 (wire), Brightness 1, Option 0x08, RGB #FFFFFF
+        // Mode 11 (0x0B), Wire Speed 4, Brightness 1, Option 0x08, RGB #FFFFFF
         public static readonly Dictionary<string, object> OriginalPreset = new Dictionary<string, object>
         {
             { "mode", 11 },
-            { "speed", 0 },      // host speed 0 => wire 4 (4 - 0)
+            { "speed", 0 },
             { "wireSpeed", 4 },
             { "brightness", 1 },
-            { "option", 8 },     // 0x08
+            { "option", 8 },
             { "r", 255 },
             { "g", 255 },
             { "b", 255 }
         };
+
+        public static readonly List<LedPreset> BuiltinThemes = new List<LedPreset>
+        {
+            new LedPreset { name = "Cyberpunk Cyan", mode = 1, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#00FFFF" },
+            new LedPreset { name = "Vaporwave", mode = 4, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#FF2A9D" },
+            new LedPreset { name = "Fireworks Show", mode = 24, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#FFAA00" },
+            new LedPreset { name = "Meteor Shower", mode = 18, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#60A5FA" },
+            new LedPreset { name = "Emerald Matrix", mode = 17, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#00FF66" },
+            new LedPreset { name = "Molten Amber", mode = 2, speed = 1, brightness = 4, flag = 8, variant = 0, hex = "#FF5500" },
+            new LedPreset { name = "Arctic Studio", mode = 1, speed = 1, brightness = 3, flag = 8, variant = 0, hex = "#CFE8FF" },
+            new LedPreset { name = "Blood Moon", mode = 2, speed = 1, brightness = 4, flag = 8, variant = 0, hex = "#FF1133" },
+            new LedPreset { name = "Ultraviolet", mode = 15, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#A855F7" },
+            new LedPreset { name = "Royal Gold", mode = 1, speed = 1, brightness = 4, flag = 8, variant = 0, hex = "#FFB700" },
+            new LedPreset { name = "Prism Wave", mode = 16, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#00E5FF" },
+            new LedPreset { name = "Stealth Desk", mode = 1, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FF9E44" }
+        };
+
+        public static void ParseHex(string hex, out int r, out int g, out int b)
+        {
+            r = 0; g = 255; b = 255;
+            if (string.IsNullOrEmpty(hex)) return;
+            string clean = hex.Trim().TrimStart('#');
+            if (clean.Length != 6) return;
+            try
+            {
+                r = Convert.ToInt32(clean.Substring(0, 2), 16);
+                g = Convert.ToInt32(clean.Substring(2, 2), 16);
+                b = Convert.ToInt32(clean.Substring(4, 2), 16);
+            }
+            catch { }
+        }
 
         private static byte ChecksumBit7(byte[] tx)
         {
@@ -189,10 +313,10 @@ namespace ZebMaxNinjaRgbStudio
             return sb.ToString();
         }
 
-        private IntPtr OpenDevice(out string path, out int error)
+        private IntPtr OpenDevice(out string path, out string vidPid, out bool isWireless, out int error)
         {
             error = 0;
-            path = HidNative.FindKeyboardConfigPath();
+            path = HidNative.FindKeyboardConfigPath(out vidPid, out isWireless);
             if (path == null)
             {
                 error = -1;
@@ -236,24 +360,22 @@ namespace ZebMaxNinjaRgbStudio
 
         private Dictionary<string, object> ParseLedResponse(byte[] rx, byte expectedCmd)
         {
-            if (rx == null || rx.Length < 10) return null;
-            int offset = (rx[1] == expectedCmd) ? 1 : -1;
-            if (offset < 0) return null;
-            int wireSpeed = rx[offset + 2];
+            if (rx == null || rx.Length < 10 || rx[1] != expectedCmd) return null;
+            int wireSpeed = rx[3];
             int hostSpeed = Math.Max(0, Math.Min(4, 4 - wireSpeed));
             return new Dictionary<string, object>
             {
-                { "mode", (int)rx[offset + 1] },
+                { "mode", (int)rx[2] },
                 { "wireSpeed", wireSpeed },
                 { "speed", hostSpeed },
-                { "brightness", (int)rx[offset + 3] },
-                { "option", (int)rx[offset + 4] },
-                { "variant", (rx[offset + 4] >> 4) & 0x0F },
-                { "flag", rx[offset + 4] & 0x0F },
-                { "r", (int)rx[offset + 5] },
-                { "g", (int)rx[offset + 6] },
-                { "b", (int)rx[offset + 7] },
-                { "hex", string.Format("#{0:X2}{1:X2}{2:X2}", rx[offset + 5], rx[offset + 6], rx[offset + 7]) },
+                { "brightness", (int)rx[4] },
+                { "option", (int)rx[5] },
+                { "variant", (rx[5] >> 4) & 0x0F },
+                { "flag", rx[5] & 0x0F },
+                { "r", (int)rx[6] },
+                { "g", (int)rx[7] },
+                { "b", (int)rx[8] },
+                { "hex", string.Format("#{0:X2}{1:X2}{2:X2}", rx[6], rx[7], rx[8]) },
                 { "raw", ToHex(rx, 1, 10) }
             };
         }
@@ -262,18 +384,19 @@ namespace ZebMaxNinjaRgbStudio
         {
             lock (_lock)
             {
-                string path;
+                string path, vidPid;
+                bool isWireless;
                 int err;
-                IntPtr h = OpenDevice(out path, out err);
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
                 if (h == new IntPtr(-1))
                 {
                     return new Dictionary<string, object>
                     {
                         { "connected", false },
                         { "error", err == -1
-                            ? "ZEB-MAX NINJA 200 (VID_3151&PID_4010 MI_02) not detected. Connect it in wired USB-C mode."
+                            ? "ZEB-MAX NINJA 200 (VID_3151) not detected. Connect via USB-C cable (or 2.4 GHz dongle if supported)."
                             : "Could not open HID interface (Win32 error " + err + "). Close any conflicting RGB app." },
-                        { "vidPid", "3151:4010" },
+                        { "vidPid", vidPid },
                         { "original", OriginalPreset }
                     };
                 }
@@ -303,7 +426,9 @@ namespace ZebMaxNinjaRgbStudio
                     return new Dictionary<string, object>
                     {
                         { "connected", true },
-                        { "vidPid", "3151:4010" },
+                        { "vidPid", vidPid },
+                        { "transport", isWireless ? "2.4 GHz Receiver" : "USB-C Wired" },
+                        { "family", "yc500" },
                         { "interface", "MI_02 (0xFFFF:0x0002)" },
                         { "path", path },
                         { "deviceId", devId },
@@ -323,11 +448,283 @@ namespace ZebMaxNinjaRgbStudio
             }
         }
 
+        // yc500 Hardware Tweaks (read-only confirmed on FW 05.05):
+        //   0x85 / 0x05 Profile
+        //   0x86 / 0x06 KbOptions [op, 0, flags, fnMatrix, powerSave]
+        //   0x91 / 0x11 Debounce [op, 0, ms (1..10)]
+        //   0x92 / 0x12 SleepTimers (GET reply[1..8], SET payload[8..15] u16 LE x4)
+        //   0x97 / 0x17 AutoOS [op, 0|1]
+        public Dictionary<string, object> GetHardwareSettings()
+        {
+            lock (_lock)
+            {
+                string path, vidPid;
+                bool isWireless;
+                int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
+                if (h == new IntPtr(-1))
+                {
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", false },
+                        { "error", "Keyboard not connected." }
+                    };
+                }
+                try
+                {
+                    bool okDeb, okSlp, okOpt, okOs, okProf;
+                    byte[] rProf = SendGet(h, 0x85, 0, 0, 45, out okProf);
+                    byte[] rOpt = SendGet(h, 0x86, 0, 0, 45, out okOpt);
+                    byte[] rDeb = SendGet(h, 0x91, 0, 0, 45, out okDeb);
+                    byte[] rSlp = SendGet(h, 0x92, 0, 0, 45, out okSlp);
+                    byte[] rOs = SendGet(h, 0x97, 0, 0, 45, out okOs);
+
+                    int flags = (okOpt && rOpt[1] == 0x86) ? rOpt[3] : 0;
+                    int fnMatrix = (okOpt && rOpt[1] == 0x86) ? rOpt[4] : 0;
+                    int powerSave = (okOpt && rOpt[1] == 0x86) ? rOpt[5] : 0;
+
+                    int debounce = (okDeb && rDeb[1] == 0x91) ? rDeb[3] : 1;
+                    int sleepBt = 120, sleep24 = 120, deepBt = 1800, deep24 = 1800;
+                    if (okSlp && rSlp[1] == 0x92)
+                    {
+                        sleepBt = rSlp[2] | (rSlp[3] << 8);
+                        sleep24 = rSlp[4] | (rSlp[5] << 8);
+                        deepBt = rSlp[6] | (rSlp[7] << 8);
+                        deep24 = rSlp[8] | (rSlp[9] << 8);
+                    }
+                    bool autoOs = (okOs && rOs[1] == 0x97) && (rOs[2] == 1);
+                    int profile = (okProf && rProf[1] == 0x85) ? rProf[2] : 0;
+
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "family", "yc500" },
+                        { "profile", profile },
+                        { "debounceMs", debounce },
+                        { "sleepBtSec", sleepBt },
+                        { "sleep24gSec", sleep24 },
+                        { "deepBtSec", deepBt },
+                        { "deep24gSec", deep24 },
+                        { "autoOs", autoOs },
+                        { "winLock", (flags & 1) != 0 },
+                        { "macMode", (flags & 2) != 0 },
+                        { "wasdSwap", (flags & 8) != 0 },
+                        { "ledOff", (flags & 16) != 0 },
+                        { "sideLedOff", (flags & 32) != 0 },
+                        { "rawFlags", flags },
+                        { "fnMatrix", fnMatrix },
+                        { "powerSave", powerSave },
+                        { "rawDeb", ToHex(rDeb, 1, 10) },
+                        { "rawSleep", ToHex(rSlp, 1, 12) },
+                        { "rawOpt", ToHex(rOpt, 1, 10) },
+                        { "rawOs", ToHex(rOs, 1, 10) }
+                    };
+                }
+                finally { HidNative.CloseHandle(h); }
+            }
+        }
+
+        public Dictionary<string, object> SetDebounce(int ms)
+        {
+            lock (_lock)
+            {
+                ms = Math.Max(1, Math.Min(10, ms));
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
+                if (h == new IntPtr(-1)) return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
+                try
+                {
+                    byte[] tx = new byte[REPORT_LEN];
+                    tx[0] = 0x00;
+                    tx[1] = 0x11; // yc500 SET_DEBOUNCE
+                    tx[2] = 0x00;
+                    tx[3] = (byte)ms;
+                    tx[8] = ChecksumBit7(tx);
+                    bool ok = HidNative.HidD_SetFeature(h, tx, REPORT_LEN);
+                    Thread.Sleep(70);
+                    bool gOk;
+                    byte[] rx = SendGet(h, 0x91, 0, 0, 50, out gOk);
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", ok },
+                        { "debounceMs", (gOk && rx[1] == 0x91) ? (int)rx[3] : ms },
+                        { "rx", ToHex(rx, 1, 10) }
+                    };
+                }
+                finally { HidNative.CloseHandle(h); }
+            }
+        }
+
+        public Dictionary<string, object> SetSleepTimers(int sleepBt, int sleep24, int deepBt, int deep24)
+        {
+            lock (_lock)
+            {
+                sleepBt = Math.Max(0, Math.Min(65535, sleepBt));
+                sleep24 = Math.Max(0, Math.Min(65535, sleep24));
+                deepBt = Math.Max(0, Math.Min(65535, deepBt));
+                deep24 = Math.Max(0, Math.Min(65535, deep24));
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
+                if (h == new IntPtr(-1)) return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
+                try
+                {
+                    byte[] tx = new byte[REPORT_LEN];
+                    tx[0] = 0x00;
+                    tx[1] = 0x12; // yc500 SET_SLEEPTIME
+                    tx[8] = ChecksumBit7(tx);
+                    // payload[8..15] => tx[9..16]
+                    tx[9]  = (byte)(sleepBt & 0xFF);
+                    tx[10] = (byte)((sleepBt >> 8) & 0xFF);
+                    tx[11] = (byte)(sleep24 & 0xFF);
+                    tx[12] = (byte)((sleep24 >> 8) & 0xFF);
+                    tx[13] = (byte)(deepBt & 0xFF);
+                    tx[14] = (byte)((deepBt >> 8) & 0xFF);
+                    tx[15] = (byte)(deep24 & 0xFF);
+                    tx[16] = (byte)((deep24 >> 8) & 0xFF);
+                    bool ok = HidNative.HidD_SetFeature(h, tx, REPORT_LEN);
+                    Thread.Sleep(80);
+                    bool gOk;
+                    byte[] rx = SendGet(h, 0x92, 0, 0, 50, out gOk);
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", ok },
+                        { "sleepBtSec", (gOk && rx[1] == 0x92) ? (rx[2] | (rx[3] << 8)) : sleepBt },
+                        { "sleep24gSec", (gOk && rx[1] == 0x92) ? (rx[4] | (rx[5] << 8)) : sleep24 },
+                        { "deepBtSec", (gOk && rx[1] == 0x92) ? (rx[6] | (rx[7] << 8)) : deepBt },
+                        { "deep24gSec", (gOk && rx[1] == 0x92) ? (rx[8] | (rx[9] << 8)) : deep24 },
+                        { "rx", ToHex(rx, 1, 12) }
+                    };
+                }
+                finally { HidNative.CloseHandle(h); }
+            }
+        }
+
+        // Read-modify-write preserving unmodelled bits and NEVER setting bit 7 (128 = keyboard lock).
+        public Dictionary<string, object> SetKbOptions(bool? winLock, bool? wasdSwap, bool? ledOff, bool? sideLedOff)
+        {
+            lock (_lock)
+            {
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
+                if (h == new IntPtr(-1)) return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
+                try
+                {
+                    bool gOk;
+                    byte[] cur = SendGet(h, 0x86, 0, 0, 45, out gOk);
+                    int flags = (gOk && cur[1] == 0x86) ? cur[3] : 0;
+                    int fnMatrix = (gOk && cur[1] == 0x86) ? cur[4] : 0;
+                    int powerSave = (gOk && cur[1] == 0x86) ? cur[5] : 0;
+
+                    if (winLock.HasValue) flags = winLock.Value ? (flags | 1) : (flags & ~1);
+                    if (wasdSwap.HasValue) flags = wasdSwap.Value ? (flags | 8) : (flags & ~8);
+                    if (ledOff.HasValue) flags = ledOff.Value ? (flags | 16) : (flags & ~16);
+                    if (sideLedOff.HasValue) flags = sideLedOff.Value ? (flags | 32) : (flags & ~32);
+                    flags &= ~128; // Safety: never lock the keyboard
+
+                    byte[] tx = new byte[REPORT_LEN];
+                    tx[0] = 0x00;
+                    tx[1] = 0x06; // yc500 SET_KBOPTION
+                    tx[2] = 0x00;
+                    tx[3] = (byte)flags;
+                    tx[4] = (byte)fnMatrix;
+                    tx[5] = (byte)powerSave;
+                    tx[8] = ChecksumBit7(tx);
+                    bool ok = HidNative.HidD_SetFeature(h, tx, REPORT_LEN);
+                    Thread.Sleep(70);
+                    byte[] rx = SendGet(h, 0x86, 0, 0, 50, out gOk);
+                    int nf = (gOk && rx[1] == 0x86) ? rx[3] : flags;
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", ok },
+                        { "winLock", (nf & 1) != 0 },
+                        { "macMode", (nf & 2) != 0 },
+                        { "wasdSwap", (nf & 8) != 0 },
+                        { "ledOff", (nf & 16) != 0 },
+                        { "sideLedOff", (nf & 32) != 0 },
+                        { "rawFlags", nf },
+                        { "rx", ToHex(rx, 1, 10) }
+                    };
+                }
+                finally { HidNative.CloseHandle(h); }
+            }
+        }
+
+        public Dictionary<string, object> SetAutoOs(bool enabled)
+        {
+            lock (_lock)
+            {
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
+                if (h == new IntPtr(-1)) return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
+                try
+                {
+                    byte[] tx = new byte[REPORT_LEN];
+                    tx[0] = 0x00;
+                    tx[1] = 0x17; // yc500 SET_AUTO_OS
+                    tx[2] = (byte)(enabled ? 1 : 0);
+                    tx[8] = ChecksumBit7(tx);
+                    bool ok = HidNative.HidD_SetFeature(h, tx, REPORT_LEN);
+                    Thread.Sleep(70);
+                    bool gOk;
+                    byte[] rx = SendGet(h, 0x97, 0, 0, 50, out gOk);
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", ok },
+                        { "autoOs", (gOk && rx[1] == 0x97) && (rx[2] == 1) },
+                        { "rx", ToHex(rx, 1, 10) }
+                    };
+                }
+                finally { HidNative.CloseHandle(h); }
+            }
+        }
+
+        public Dictionary<string, object> ReadKeyMatrix(int profile)
+        {
+            lock (_lock)
+            {
+                profile = Math.Max(0, Math.Min(3, profile));
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
+                if (h == new IntPtr(-1)) return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
+                try
+                {
+                    var slots = new List<Dictionary<string, object>>();
+                    for (byte p = 0; p < 8; p++)
+                    {
+                        bool ok;
+                        byte[] rx = SendGet(h, 0x89, (byte)profile, p, 40, out ok);
+                        for (int k = 0; k < 16; k++)
+                        {
+                            int o = 1 + k * 4;
+                            int slot = p * 16 + k;
+                            if (rx[o] != 0 || rx[o + 1] != 0 || rx[o + 2] != 0 || rx[o + 3] != 0)
+                            {
+                                slots.Add(new Dictionary<string, object>
+                                {
+                                    { "slot", slot },
+                                    { "col", slot / 6 },
+                                    { "row", slot % 6 },
+                                    { "bytes", string.Format("{0:X2} {1:X2} {2:X2} {3:X2}", rx[o], rx[o + 1], rx[o + 2], rx[o + 3]) }
+                                });
+                            }
+                        }
+                    }
+                    return new Dictionary<string, object>
+                    {
+                        { "ok", true },
+                        { "profile", profile },
+                        { "count", slots.Count },
+                        { "slots", slots }
+                    };
+                }
+                finally { HidNative.CloseHandle(h); }
+            }
+        }
+
         public Dictionary<string, object> SetZone(byte setCmd, byte getCmd, int mode, int wireSpeed, int brightness, int option, int r, int g, int b)
         {
             lock (_lock)
             {
-                // Clamp values defensively
                 mode = Math.Max(0, Math.Min(25, mode));
                 wireSpeed = Math.Max(0, Math.Min(4, wireSpeed));
                 brightness = Math.Max(0, Math.Min(4, brightness));
@@ -336,22 +733,22 @@ namespace ZebMaxNinjaRgbStudio
                 g = Math.Max(0, Math.Min(255, g));
                 b = Math.Max(0, Math.Min(255, b));
 
-                // Gentle spacing to protect onboard state/flash
                 double msSinceLast = (DateTime.UtcNow - _lastLedWriteUtc).TotalMilliseconds;
                 if (msSinceLast >= 0 && msSinceLast < 120)
                 {
                     Thread.Sleep((int)(120 - msSinceLast));
                 }
 
-                string path;
+                string path, vidPid;
+                bool isWireless;
                 int err;
-                IntPtr h = OpenDevice(out path, out err);
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
                 if (h == new IntPtr(-1))
                 {
                     return new Dictionary<string, object>
                     {
                         { "ok", false },
-                        { "error", "Keyboard not connected in wired USB-C mode (VID_3151&PID_4010 MI_02)." }
+                        { "error", "Keyboard not connected in wired USB-C mode (VID_3151 MI_02)." }
                     };
                 }
                 try
@@ -390,30 +787,34 @@ namespace ZebMaxNinjaRgbStudio
             }
         }
 
-        public Dictionary<string, object> ReadUserPic(int slot)
+        public Dictionary<string, object> ApplyPreset(LedPreset preset)
+        {
+            int r, g, b;
+            ParseHex(preset.hex, out r, out g, out b);
+            int opt = ((preset.variant & 0x0F) << 4) | (preset.flag & 0x0F);
+            int wireSpeed = 4 - Math.Max(0, Math.Min(4, preset.speed));
+            return SetZone(0x07, 0x87, preset.mode, wireSpeed, preset.brightness, opt, r, g, b);
+        }
+
+        public Dictionary<string, object> ReadUserPic()
         {
             lock (_lock)
             {
-                slot = Math.Max(0, Math.Min(4, slot));
-                string path;
-                int err;
-                IntPtr h = OpenDevice(out path, out err);
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
                 if (h == new IntPtr(-1))
                 {
-                    return new Dictionary<string, object>
-                    {
-                        { "ok", false },
-                        { "error", "Keyboard not connected in wired USB-C mode." }
-                    };
+                    return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
                 }
                 try
                 {
                     var pages = new List<string>();
                     var nonZero = new List<Dictionary<string, object>>();
-                    for (byte p = 0; p < 7; p++)
+                    // yc500 read: [0x8C, 0, page], 6 raw 64-byte pages (0..5)
+                    for (byte p = 0; p < 6; p++)
                     {
                         bool ok;
-                        byte[] rx = SendGet(h, 0x8C, (byte)slot, p, 50, out ok);
+                        byte[] rx = SendGet(h, 0x8C, 0x00, p, 50, out ok);
                         pages.Add(ToHex(rx, 1, 64));
                         for (int i = 1; i < 65; i++)
                         {
@@ -431,7 +832,7 @@ namespace ZebMaxNinjaRgbStudio
                     return new Dictionary<string, object>
                     {
                         { "ok", true },
-                        { "slot", slot },
+                        { "family", "yc500" },
                         { "pages", pages },
                         { "nonZero", nonZero }
                     };
@@ -440,24 +841,27 @@ namespace ZebMaxNinjaRgbStudio
             }
         }
 
-        // Uploads 378 bytes (126 slots * 3 bytes RGB, column*6+row) using gen2 SET_USERPIC (0x0C).
-        // Follows sharkfin PROTOCOL.md safety cadence:
-        // - 10s minimum cooldown between uploads (prevents USB control endpoint stalls & excessive flash writes)
-        // - 100ms spacing between pages
-        // - byte 2 MUST be 0xFF (else firmware skips copy and commits blank)
-        // - switches to Mode 13 with slot option nibble after settle
-        public Dictionary<string, object> UploadUserPic(int slot, int[] rgbBytes, int brightness, bool switchToMode13)
+        // Uploads 384 bytes (128 slots x 3 RGB) using the VERIFIED yc500 SET_USERPIC (0x0C) format:
+        //   payload[0] = 0x0C
+        //   payload[1] = 0x00
+        //   payload[2] = lenLo (0x80 for 384)
+        //   payload[3] = lenHi (0x01 for 384)
+        //   payload[4] = page (0..6)
+        //   payload[5] = 0x00
+        //   payload[6] = 0x00
+        //   payload[7] = Bit7 checksum
+        //   payload[8..] = 56 bytes per page (48 on final page 6)
+        public Dictionary<string, object> UploadUserPic(int[] rgbBytes, int brightness, bool switchToMode13)
         {
             lock (_lock)
             {
-                slot = Math.Max(0, Math.Min(0, slot)); // Keep slot 0 for safety (shared flash page)
                 brightness = Math.Max(0, Math.Min(4, brightness));
                 if (rgbBytes == null || rgbBytes.Length < 378)
                 {
                     return new Dictionary<string, object>
                     {
                         { "ok", false },
-                        { "error", "Expected 378 RGB bytes (126 matrix slots x 3 channels)." }
+                        { "error", "Expected at least 378 RGB bytes (126-128 matrix slots x 3 channels)." }
                     };
                 }
 
@@ -473,21 +877,17 @@ namespace ZebMaxNinjaRgbStudio
                     };
                 }
 
-                string path;
-                int err;
-                IntPtr h = OpenDevice(out path, out err);
+                string path, vidPid; bool isWireless; int err;
+                IntPtr h = OpenDevice(out path, out vidPid, out isWireless, out err);
                 if (h == new IntPtr(-1))
                 {
-                    return new Dictionary<string, object>
-                    {
-                        { "ok", false },
-                        { "error", "Keyboard not connected in wired USB-C mode." }
-                    };
+                    return new Dictionary<string, object> { { "ok", false }, { "error", "Keyboard not connected." } };
                 }
                 try
                 {
-                    byte[] data = new byte[378];
-                    for (int i = 0; i < 378; i++)
+                    byte[] data = new byte[384];
+                    int copyLen = Math.Min(384, rgbBytes.Length);
+                    for (int i = 0; i < copyLen; i++)
                     {
                         data[i] = (byte)Math.Max(0, Math.Min(255, rgbBytes[i]));
                     }
@@ -495,21 +895,20 @@ namespace ZebMaxNinjaRgbStudio
                     var logs = new List<string>();
                     for (int page = 0; page < 7; page++)
                     {
-                        int pageLen = (page < 6) ? 56 : 42;
-                        byte isLast = (byte)((page == 6) ? 1 : 0);
+                        int start = page * 56;
+                        int pageLen = Math.Min(56, 384 - start);
 
                         byte[] tx = new byte[REPORT_LEN];
                         tx[0] = 0x00;
-                        tx[1] = 0x0C;       // SET_USERPIC
-                        tx[2] = (byte)slot; // payload[1] = slot (0)
-                        tx[3] = 0xFF;       // payload[2] = 0xFF (REQUIRED on gen2!)
-                        tx[4] = (byte)page; // payload[3] = page 0..6
-                        tx[5] = (byte)pageLen; // payload[4] = 56, then 42
-                        tx[6] = isLast;     // payload[5] = 1 on final page
-                        tx[7] = 0x00;       // payload[6] = 0
-                        tx[8] = ChecksumBit7(tx); // payload[7] = Bit7 checksum
-
-                        Array.Copy(data, page * 56, tx, 9, pageLen); // payload[8..]
+                        tx[1] = 0x0C;       // SET_USERPIC (yc500)
+                        tx[2] = 0x00;
+                        tx[3] = 0x80;       // 384 & 0xFF
+                        tx[4] = 0x01;       // 384 >> 8
+                        tx[5] = (byte)page; // page 0..6
+                        tx[6] = 0x00;
+                        tx[7] = 0x00;
+                        tx[8] = ChecksumBit7(tx);
+                        if (pageLen > 0) Array.Copy(data, start, tx, 9, pageLen);
 
                         bool ok = HidNative.HidD_SetFeature(h, tx, REPORT_LEN);
                         if (!ok)
@@ -523,7 +922,7 @@ namespace ZebMaxNinjaRgbStudio
                                 { "logs", logs }
                             };
                         }
-                        logs.Add(string.Format("page {0}: len={1} last={2} hdr={3}", page, pageLen, isLast, ToHex(tx, 1, 8)));
+                        logs.Add(string.Format("yc500 page {0}: len={1} hdr={2}", page, pageLen, ToHex(tx, 1, 8)));
                         Thread.Sleep(105);
                     }
 
@@ -535,9 +934,9 @@ namespace ZebMaxNinjaRgbStudio
                         modeTx[0] = 0x00;
                         modeTx[1] = 0x07;
                         modeTx[2] = 13;                 // Mode 13: User Picture
-                        modeTx[3] = 2;                  // wire speed
+                        modeTx[3] = 2;
                         modeTx[4] = (byte)brightness;
-                        modeTx[5] = (byte)(slot & 0x0F);// gen2: slot index in low nibble
+                        modeTx[5] = 0x00;
                         modeTx[6] = 0xFF;
                         modeTx[7] = 0xFF;
                         modeTx[8] = 0xFF;
@@ -550,7 +949,7 @@ namespace ZebMaxNinjaRgbStudio
                     return new Dictionary<string, object>
                     {
                         { "ok", true },
-                        { "slot", slot },
+                        { "family", "yc500" },
                         { "cooldownSec", 10 },
                         { "logs", logs }
                     };
@@ -560,12 +959,395 @@ namespace ZebMaxNinjaRgbStudio
         }
     }
 
+    sealed class AppRule
+    {
+        public string process { get; set; }
+        public bool enabled { get; set; }
+        public int mode { get; set; }
+        public int speed { get; set; }
+        public int brightness { get; set; }
+        public int flag { get; set; }
+        public int variant { get; set; }
+        public string hex { get; set; }
+        public string label { get; set; }
+    }
+
+    sealed class HotkeySlot
+    {
+        public int id { get; set; }
+        public string combo { get; set; }
+        public bool enabled { get; set; }
+        public string label { get; set; }
+        public int mode { get; set; }
+        public int speed { get; set; }
+        public int brightness { get; set; }
+        public int flag { get; set; }
+        public int variant { get; set; }
+        public string hex { get; set; }
+    }
+
+    sealed class AutomationConfig
+    {
+        public bool autoSwitchEnabled { get; set; }
+        public bool idleDimEnabled { get; set; }
+        public int idleMinutes { get; set; }
+        public int idleBrightness { get; set; }
+        public bool hotkeysEnabled { get; set; }
+        public List<AppRule> rules { get; set; }
+        public List<HotkeySlot> hotkeys { get; set; }
+
+        public static AutomationConfig CreateDefault()
+        {
+            return new AutomationConfig
+            {
+                autoSwitchEnabled = false,
+                idleDimEnabled = false,
+                idleMinutes = 5,
+                idleBrightness = 0,
+                hotkeysEnabled = true,
+                rules = new List<AppRule>
+                {
+                    new AppRule { process = "Code", enabled = true, mode = 1, speed = 1, brightness = 3, flag = 8, variant = 0, hex = "#CFE8FF", label = "Arctic Studio" },
+                    new AppRule { process = "vlc", enabled = true, mode = 1, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FF9E44", label = "Stealth Desk" },
+                    new AppRule { process = "VALORANT-Win64-Shipping", enabled = true, mode = 1, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#FFB700", label = "Royal Gold" }
+                },
+                hotkeys = new List<HotkeySlot>
+                {
+                    new HotkeySlot { id = 1, combo = "Ctrl+Alt+1", enabled = true, label = "Cyberpunk Cyan", mode = 1, speed = 2, brightness = 4, flag = 8, variant = 0, hex = "#00FFFF" },
+                    new HotkeySlot { id = 2, combo = "Ctrl+Alt+2", enabled = true, label = "Fireworks Show", mode = 24, speed = 3, brightness = 4, flag = 7, variant = 0, hex = "#FFAA00" },
+                    new HotkeySlot { id = 3, combo = "Ctrl+Alt+3", enabled = true, label = "Emerald Matrix", mode = 17, speed = 3, brightness = 4, flag = 8, variant = 0, hex = "#00FF66" },
+                    new HotkeySlot { id = 4, combo = "Ctrl+Alt+4", enabled = true, label = "Arctic Studio", mode = 1, speed = 1, brightness = 3, flag = 8, variant = 0, hex = "#CFE8FF" },
+                    new HotkeySlot { id = 5, combo = "Ctrl+Alt+5", enabled = true, label = "Stealth Desk", mode = 1, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FF9E44" }
+                }
+            };
+        }
+    }
+
+    sealed class StartupHelper
+    {
+        private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        private const string ValueName = "ZebMaxNinjaRgbStudio";
+
+        public static bool IsEnabled()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, false))
+                {
+                    return k != null && k.GetValue(ValueName) != null;
+                }
+            }
+            catch { return false; }
+        }
+
+        public static bool SetEnabled(bool enable)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                {
+                    if (k == null) return false;
+                    if (enable) k.SetValue(ValueName, "\"" + Application.ExecutablePath + "\" --no-browser");
+                    else if (k.GetValue(ValueName) != null) k.DeleteValue(ValueName);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+    }
+
+    sealed class HotkeyForm : Form
+    {
+        private readonly Action<int> _onHotkey;
+        public HotkeyForm(Action<int> onHotkey)
+        {
+            _onHotkey = onHotkey;
+            ShowInTaskbar = false;
+            WindowState = FormWindowState.Minimized;
+            Opacity = 0;
+            FormBorderStyle = FormBorderStyle.None;
+            CreateHandle();
+        }
+
+        public void SyncHotkeys(bool enabled, List<HotkeySlot> slots)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => SyncHotkeys(enabled, slots)));
+                return;
+            }
+            for (int id = 1; id <= 5; id++)
+            {
+                Win32.UnregisterHotKey(Handle, id);
+            }
+            if (!enabled || slots == null) return;
+            foreach (var s in slots)
+            {
+                if (s != null && s.enabled && s.id >= 1 && s.id <= 5)
+                {
+                    uint vk = (uint)('0' + s.id); // VK_1 .. VK_5
+                    Win32.RegisterHotKey(Handle, s.id, Win32.MOD_CONTROL | Win32.MOD_ALT | Win32.MOD_NOREPEAT, vk);
+                }
+            }
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == Win32.WM_HOTKEY && _onHotkey != null)
+            {
+                _onHotkey(m.WParam.ToInt32());
+            }
+            base.WndProc(ref m);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            for (int id = 1; id <= 5; id++) Win32.UnregisterHotKey(Handle, id);
+            base.OnFormClosing(e);
+        }
+    }
+
+    sealed class AutomationEngine
+    {
+        private readonly KeyboardController _kb;
+        private readonly JavaScriptSerializer _json = new JavaScriptSerializer();
+        private readonly string _path;
+        private readonly object _lock = new object();
+        private readonly Action<string> _notify;
+        private AutomationConfig _cfg;
+        private string _lastAppliedApp = "";
+        private bool _isDimmed = false;
+        private Dictionary<string, object> _preDimLed = null;
+        private string _statusText = "Idle";
+        private HotkeyForm _hotkeyForm;
+
+        public AutomationEngine(KeyboardController kb, string path, Action<string> notify)
+        {
+            _kb = kb;
+            _path = path;
+            _notify = notify;
+            _cfg = Load();
+        }
+
+        public void AttachHotkeyForm(HotkeyForm f)
+        {
+            _hotkeyForm = f;
+            SyncHotkeys();
+        }
+
+        public void SyncHotkeys()
+        {
+            if (_hotkeyForm == null) return;
+            lock (_lock)
+            {
+                _hotkeyForm.SyncHotkeys(_cfg.hotkeysEnabled, _cfg.hotkeys);
+            }
+        }
+
+        private AutomationConfig Load()
+        {
+            try
+            {
+                if (File.Exists(_path))
+                {
+                    var loaded = _json.Deserialize<AutomationConfig>(File.ReadAllText(_path, Encoding.UTF8));
+                    if (loaded != null)
+                    {
+                        if (loaded.rules == null) loaded.rules = new List<AppRule>();
+                        if (loaded.hotkeys == null || loaded.hotkeys.Count == 0) loaded.hotkeys = AutomationConfig.CreateDefault().hotkeys;
+                        if (loaded.idleMinutes < 1) loaded.idleMinutes = 5;
+                        return loaded;
+                    }
+                }
+            }
+            catch { }
+            return AutomationConfig.CreateDefault();
+        }
+
+        public void Save(AutomationConfig next)
+        {
+            lock (_lock)
+            {
+                if (next.rules == null) next.rules = new List<AppRule>();
+                if (next.hotkeys == null || next.hotkeys.Count == 0) next.hotkeys = AutomationConfig.CreateDefault().hotkeys;
+                next.idleMinutes = Math.Max(1, Math.Min(120, next.idleMinutes));
+                next.idleBrightness = Math.Max(0, Math.Min(2, next.idleBrightness));
+                _cfg = next;
+                _lastAppliedApp = "";
+                File.WriteAllText(_path, _json.Serialize(_cfg), Encoding.UTF8);
+            }
+            SyncHotkeys();
+        }
+
+        public Dictionary<string, object> GetState()
+        {
+            lock (_lock)
+            {
+                return new Dictionary<string, object>
+                {
+                    { "config", _cfg },
+                    { "statusText", _statusText },
+                    { "isDimmed", _isDimmed },
+                    { "lastApp", _lastAppliedApp },
+                    { "foreground", Win32.GetForegroundProcessName() },
+                    { "startup", StartupHelper.IsEnabled() }
+                };
+            }
+        }
+
+        public void HandleHotkey(int id)
+        {
+            HotkeySlot slot = null;
+            lock (_lock)
+            {
+                if (!_cfg.hotkeysEnabled || _cfg.hotkeys == null) return;
+                foreach (var s in _cfg.hotkeys)
+                {
+                    if (s.id == id && s.enabled) { slot = s; break; }
+                }
+            }
+            if (slot == null) return;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var p = new LedPreset
+                {
+                    name = slot.label,
+                    mode = slot.mode,
+                    speed = slot.speed,
+                    brightness = slot.brightness,
+                    flag = slot.flag,
+                    variant = slot.variant,
+                    hex = slot.hex
+                };
+                var res = _kb.ApplyPreset(p);
+                bool ok = res.ContainsKey("ok") && Convert.ToBoolean(res["ok"]);
+                lock (_lock)
+                {
+                    _isDimmed = false;
+                    _statusText = ok ? ("Hotkey " + slot.combo + " -> " + slot.label) : "Hotkey failed (keyboard disconnected)";
+                }
+                if (_notify != null && ok) _notify(slot.combo + ": " + slot.label);
+            });
+        }
+
+        public void Tick()
+        {
+            AutomationConfig snap;
+            lock (_lock) { snap = _cfg; }
+            if (!snap.autoSwitchEnabled && !snap.idleDimEnabled)
+            {
+                lock (_lock) { _statusText = "Monitoring paused"; }
+                return;
+            }
+
+            // 1. Idle Auto-Dim takes priority
+            if (snap.idleDimEnabled)
+            {
+                double idleSec = Win32.GetIdleSeconds();
+                double threshold = Math.Max(1, snap.idleMinutes) * 60.0;
+                if (idleSec >= threshold && !_isDimmed)
+                {
+                    var st = _kb.GetStatus();
+                    if (st.ContainsKey("connected") && Convert.ToBoolean(st["connected"]) && st.ContainsKey("led") && st["led"] != null)
+                    {
+                        var led = st["led"] as Dictionary<string, object>;
+                        _preDimLed = led;
+                        int m = Convert.ToInt32(led["mode"]);
+                        int ws = Convert.ToInt32(led["wireSpeed"]);
+                        int opt = Convert.ToInt32(led["option"]);
+                        int r = Convert.ToInt32(led["r"]);
+                        int g = Convert.ToInt32(led["g"]);
+                        int b = Convert.ToInt32(led["b"]);
+                        _kb.SetZone(0x07, 0x87, m, ws, snap.idleBrightness, opt, r, g, b);
+                        lock (_lock)
+                        {
+                            _isDimmed = true;
+                            _statusText = "Idle dimmed (bri " + snap.idleBrightness + ")";
+                        }
+                        return;
+                    }
+                }
+                else if (idleSec < 5.0 && _isDimmed)
+                {
+                    if (_preDimLed != null)
+                    {
+                        int m = Convert.ToInt32(_preDimLed["mode"]);
+                        int ws = Convert.ToInt32(_preDimLed["wireSpeed"]);
+                        int bri = Convert.ToInt32(_preDimLed["brightness"]);
+                        int opt = Convert.ToInt32(_preDimLed["option"]);
+                        int r = Convert.ToInt32(_preDimLed["r"]);
+                        int g = Convert.ToInt32(_preDimLed["g"]);
+                        int b = Convert.ToInt32(_preDimLed["b"]);
+                        _kb.SetZone(0x07, 0x87, m, ws, bri, opt, r, g, b);
+                    }
+                    lock (_lock)
+                    {
+                        _isDimmed = false;
+                        _lastAppliedApp = "";
+                        _statusText = "Restored from idle";
+                    }
+                    return;
+                }
+                if (_isDimmed) return;
+            }
+
+            // 2. Foreground App Auto-Switch (writes ONLY on rule change)
+            if (snap.autoSwitchEnabled && snap.rules != null && snap.rules.Count > 0)
+            {
+                string fg = Win32.GetForegroundProcessName();
+                if (string.IsNullOrEmpty(fg) || fg.Equals("ZebMaxNinjaRgbStudio", StringComparison.OrdinalIgnoreCase)) return;
+                if (fg.Equals(_lastAppliedApp, StringComparison.OrdinalIgnoreCase)) return;
+
+                AppRule match = null;
+                foreach (var r in snap.rules)
+                {
+                    if (r.enabled && !string.IsNullOrEmpty(r.process) && r.process.Equals(fg, StringComparison.OrdinalIgnoreCase))
+                    {
+                        match = r;
+                        break;
+                    }
+                }
+                if (match != null)
+                {
+                    var p = new LedPreset
+                    {
+                        name = match.label ?? match.process,
+                        mode = match.mode,
+                        speed = match.speed,
+                        brightness = match.brightness,
+                        flag = match.flag,
+                        variant = match.variant,
+                        hex = match.hex
+                    };
+                    var res = _kb.ApplyPreset(p);
+                    if (res.ContainsKey("ok") && Convert.ToBoolean(res["ok"]))
+                    {
+                        lock (_lock)
+                        {
+                            _lastAppliedApp = fg;
+                            _statusText = "Active rule: " + fg + " -> " + (match.label ?? ("M" + match.mode));
+                        }
+                    }
+                }
+                else
+                {
+                    lock (_lock)
+                    {
+                        _lastAppliedApp = fg;
+                    }
+                }
+            }
+        }
+    }
+
     static class Program
     {
         private static readonly KeyboardController Controller = new KeyboardController();
         private static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = 2 * 1024 * 1024 };
+        private static AutomationEngine Automation;
         private static string UiDir;
         private static string ProfilesPath;
+        private static string AutomationPath;
         private static bool DevMode = false;
         private static volatile bool Running = true;
         private static int BoundPort = 0;
@@ -601,7 +1383,7 @@ namespace ZebMaxNinjaRgbStudio
                     Process.Start(new ProcessStartInfo
                     {
                         FileName = edge,
-                        Arguments = "--app=" + AppUrl + " --window-size=1280,860",
+                        Arguments = "--app=" + AppUrl + " --window-size=1280,880",
                         UseShellExecute = false
                     });
                 }
@@ -625,7 +1407,6 @@ namespace ZebMaxNinjaRgbStudio
                 if (File.Exists(full)) return File.ReadAllBytes(full);
             }
 
-            // Embedded single-file portable resource (e.g. "ui.index.html")
             string resName = "ui." + normalized.Replace('/', '.');
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(resName))
             {
@@ -639,7 +1420,6 @@ namespace ZebMaxNinjaRgbStudio
                 }
             }
 
-            // Fallback to disk if running outside embedded build
             string fallback = Path.Combine(UiDir, normalized.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(fallback)) return File.ReadAllBytes(fallback);
             return null;
@@ -686,6 +1466,12 @@ namespace ZebMaxNinjaRgbStudio
             return Convert.ToInt32(d[key]);
         }
 
+        static bool? GetNullableBool(Dictionary<string, object> d, string key)
+        {
+            if (d == null || !d.ContainsKey(key) || d[key] == null) return null;
+            return Convert.ToBoolean(d[key]);
+        }
+
         static bool GetBool(Dictionary<string, object> d, string key, bool defVal)
         {
             if (d == null || !d.ContainsKey(key) || d[key] == null) return defVal;
@@ -699,6 +1485,35 @@ namespace ZebMaxNinjaRgbStudio
             catch { return "[]"; }
         }
 
+        static List<string> ListWindowedApps()
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in Process.GetProcesses())
+            {
+                try
+                {
+                    if (p.MainWindowHandle != IntPtr.Zero && !string.IsNullOrEmpty(p.ProcessName))
+                    {
+                        if (!p.ProcessName.Equals("ZebMaxNinjaRgbStudio", StringComparison.OrdinalIgnoreCase))
+                        {
+                            set.Add(p.ProcessName);
+                        }
+                    }
+                }
+                catch { }
+                finally { try { p.Dispose(); } catch { } }
+            }
+            var list = new List<string>(set);
+            list.Sort(StringComparer.OrdinalIgnoreCase);
+            return list;
+        }
+
+        static void ShowTrayBalloon(string text)
+        {
+            if (TrayIcon == null) return;
+            try { TrayIcon.ShowBalloonTip(1400, "ZEB-MAX NINJA 200", text, ToolTipIcon.Info); } catch { }
+        }
+
         static void HandleClient(TcpClient client)
         {
             using (client)
@@ -709,7 +1524,6 @@ namespace ZebMaxNinjaRgbStudio
                     client.SendTimeout = 5000;
                     NetworkStream ns = client.GetStream();
 
-                    // Read headers into byte buffer up to \r\n\r\n
                     var ms = new MemoryStream();
                     byte[] tmp = new byte[4096];
                     int headerEnd = -1;
@@ -766,7 +1580,6 @@ namespace ZebMaxNinjaRgbStudio
                     }
                     string bodyText = Encoding.UTF8.GetString(bodyStream.ToArray(), 0, Math.Min(contentLen, (int)bodyStream.Length));
 
-                    // Security: reject cross-origin POSTs from arbitrary websites
                     if (method == "POST")
                     {
                         string expectedOrigin = "http://127.0.0.1:" + BoundPort;
@@ -782,7 +1595,6 @@ namespace ZebMaxNinjaRgbStudio
                         WriteJson(ns, 200, Controller.GetStatus());
                         return;
                     }
-
                     if (path == "/api/led" && method == "POST")
                     {
                         var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
@@ -798,7 +1610,6 @@ namespace ZebMaxNinjaRgbStudio
                         WriteJson(ns, 200, Controller.SetZone(0x07, 0x87, mode, wireSpeed, brightness, option, r, g, b));
                         return;
                     }
-
                     if (path == "/api/sled" && method == "POST")
                     {
                         var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
@@ -812,23 +1623,93 @@ namespace ZebMaxNinjaRgbStudio
                         WriteJson(ns, 200, Controller.SetZone(0x08, 0x88, mode, wireSpeed, brightness, option, r, g, b));
                         return;
                     }
-
                     if (path == "/api/restore" && method == "POST")
                     {
                         WriteJson(ns, 200, Controller.SetZone(0x07, 0x87, 11, 4, 1, 8, 255, 255, 255));
                         return;
                     }
-
-                    if (path == "/api/userpic/read" && method == "GET")
+                    if (path == "/api/hardware" && method == "GET")
                     {
-                        WriteJson(ns, 200, Controller.ReadUserPic(0));
+                        WriteJson(ns, 200, Controller.GetHardwareSettings());
                         return;
                     }
-
+                    if (path == "/api/hardware/debounce" && method == "POST")
+                    {
+                        var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
+                        WriteJson(ns, 200, Controller.SetDebounce(GetInt(d, "debounceMs", 1)));
+                        return;
+                    }
+                    if (path == "/api/hardware/sleep" && method == "POST")
+                    {
+                        var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
+                        WriteJson(ns, 200, Controller.SetSleepTimers(
+                            GetInt(d, "sleepBtSec", 120),
+                            GetInt(d, "sleep24gSec", 120),
+                            GetInt(d, "deepBtSec", 1800),
+                            GetInt(d, "deep24gSec", 1800)
+                        ));
+                        return;
+                    }
+                    if (path == "/api/hardware/options" && method == "POST")
+                    {
+                        var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
+                        WriteJson(ns, 200, Controller.SetKbOptions(
+                            GetNullableBool(d, "winLock"),
+                            GetNullableBool(d, "wasdSwap"),
+                            GetNullableBool(d, "ledOff"),
+                            GetNullableBool(d, "sideLedOff")
+                        ));
+                        return;
+                    }
+                    if (path == "/api/hardware/autoos" && method == "POST")
+                    {
+                        var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
+                        WriteJson(ns, 200, Controller.SetAutoOs(GetBool(d, "autoOs", true)));
+                        return;
+                    }
+                    if (path == "/api/hardware/matrix" && method == "GET")
+                    {
+                        WriteJson(ns, 200, Controller.ReadKeyMatrix(0));
+                        return;
+                    }
+                    if (path == "/api/automation" && method == "GET")
+                    {
+                        WriteJson(ns, 200, Automation.GetState());
+                        return;
+                    }
+                    if (path == "/api/automation" && method == "POST")
+                    {
+                        var cfg = Json.Deserialize<AutomationConfig>(bodyText);
+                        if (cfg == null)
+                        {
+                            WriteJson(ns, 400, new { ok = false, error = "Invalid automation JSON." });
+                            return;
+                        }
+                        Automation.Save(cfg);
+                        WriteJson(ns, 200, new { ok = true, state = Automation.GetState() });
+                        return;
+                    }
+                    if (path == "/api/apps" && method == "GET")
+                    {
+                        WriteJson(ns, 200, new { apps = ListWindowedApps() });
+                        return;
+                    }
+                    if (path == "/api/startup" && method == "POST")
+                    {
+                        var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
+                        bool en = GetBool(d, "enabled", false);
+                        bool ok = StartupHelper.SetEnabled(en);
+                        WriteJson(ns, 200, new { ok = ok, enabled = StartupHelper.IsEnabled() });
+                        return;
+                    }
+                    if (path == "/api/userpic/read" && method == "GET")
+                    {
+                        WriteJson(ns, 200, Controller.ReadUserPic());
+                        return;
+                    }
                     if (path == "/api/userpic/upload" && method == "POST")
                     {
                         var d = Json.Deserialize<Dictionary<string, object>>(bodyText) ?? new Dictionary<string, object>();
-                        int slot = GetInt(d, "slot", 0);
                         int brightness = GetInt(d, "brightness", 4);
                         bool switchMode = GetBool(d, "switchToMode13", true);
                         int[] rgb = null;
@@ -841,19 +1722,16 @@ namespace ZebMaxNinjaRgbStudio
                                 for (int i = 0; i < arr.Count; i++) rgb[i] = Convert.ToInt32(arr[i]);
                             }
                         }
-                        WriteJson(ns, 200, Controller.UploadUserPic(slot, rgb, brightness, switchMode));
+                        WriteJson(ns, 200, Controller.UploadUserPic(rgb, brightness, switchMode));
                         return;
                     }
-
                     if (path == "/api/profiles" && method == "GET")
                     {
                         WriteResponse(ns, 200, "OK", "application/json; charset=utf-8", Encoding.UTF8.GetBytes(ReadProfilesJson()));
                         return;
                     }
-
                     if (path == "/api/profiles" && method == "POST")
                     {
-                        // Validate JSON array before writing
                         var parsed = Json.Deserialize<object>(bodyText);
                         if (parsed == null)
                         {
@@ -864,7 +1742,6 @@ namespace ZebMaxNinjaRgbStudio
                         WriteJson(ns, 200, new { ok = true });
                         return;
                     }
-
                     if (path == "/api/quit" && method == "POST")
                     {
                         WriteJson(ns, 200, new { ok = true });
@@ -872,7 +1749,6 @@ namespace ZebMaxNinjaRgbStudio
                         return;
                     }
 
-                    // Static UI files (embedded resources first, disk fallback)
                     string rel = (path == "/" || string.IsNullOrEmpty(path)) ? "index.html" : path.TrimStart('/');
                     if (rel.Contains(".."))
                     {
@@ -889,11 +1765,7 @@ namespace ZebMaxNinjaRgbStudio
                 }
                 catch (Exception ex)
                 {
-                    try
-                    {
-                        WriteJson(client.GetStream(), 500, new { ok = false, error = ex.Message });
-                    }
-                    catch { }
+                    try { WriteJson(client.GetStream(), 500, new { ok = false, error = ex.Message }); } catch { }
                 }
             }
         }
@@ -901,28 +1773,17 @@ namespace ZebMaxNinjaRgbStudio
         static void RequestExit()
         {
             Running = false;
-            try
-            {
-                if (TrayIcon != null) TrayIcon.Visible = false;
-            }
-            catch { }
+            try { if (TrayIcon != null) TrayIcon.Visible = false; } catch { }
             try { Application.Exit(); } catch { }
         }
 
-        static void ApplyQuickTheme(string name, int mode, int wireSpeed, int bri, int opt, int r, int g, int b)
+        static void ApplyQuickTheme(LedPreset p)
         {
             ThreadPool.QueueUserWorkItem(_ =>
             {
-                var res = Controller.SetZone(0x07, 0x87, mode, wireSpeed, bri, opt, r, g, b);
+                var res = Controller.ApplyPreset(p);
                 bool ok = res.ContainsKey("ok") && Convert.ToBoolean(res["ok"]);
-                if (TrayIcon != null)
-                {
-                    try
-                    {
-                        TrayIcon.ShowBalloonTip(1500, "ZEB-MAX NINJA 200", ok ? ("Applied " + name) : "Keyboard not connected (USB-C required).", ok ? ToolTipIcon.Info : ToolTipIcon.Warning);
-                    }
-                    catch { }
-                }
+                ShowTrayBalloon(ok ? ("Applied " + p.name) : "Keyboard not connected (USB-C required).");
             });
         }
 
@@ -934,16 +1795,23 @@ namespace ZebMaxNinjaRgbStudio
             menu.Items.Add(new ToolStripSeparator());
 
             var themesMenu = new ToolStripMenuItem("Quick Themes");
-            themesMenu.DropDownItems.Add("Cyberpunk Cyan", null, (_, __) => ApplyQuickTheme("Cyberpunk Cyan", 1, 2, 4, 8, 0, 255, 255));
-            themesMenu.DropDownItems.Add("Fireworks Show (M24)", null, (_, __) => ApplyQuickTheme("Fireworks Show", 24, 1, 4, 7, 255, 170, 0));
-            themesMenu.DropDownItems.Add("Meteor Shower (M18)", null, (_, __) => ApplyQuickTheme("Meteor Shower", 18, 1, 4, 8, 96, 165, 250));
-            themesMenu.DropDownItems.Add("Emerald Matrix (M17)", null, (_, __) => ApplyQuickTheme("Emerald Matrix", 17, 1, 4, 8, 0, 255, 102));
-            themesMenu.DropDownItems.Add("Molten Amber (M2)", null, (_, __) => ApplyQuickTheme("Molten Amber", 2, 3, 4, 8, 255, 85, 0));
-            themesMenu.DropDownItems.Add("Prism Wave (M16)", null, (_, __) => ApplyQuickTheme("Prism Wave", 16, 1, 4, 7, 0, 229, 255));
-            themesMenu.DropDownItems.Add("Stealth Desk", null, (_, __) => ApplyQuickTheme("Stealth Desk", 1, 4, 1, 8, 255, 158, 68));
+            foreach (var th in KeyboardController.BuiltinThemes)
+            {
+                LedPreset captured = th;
+                themesMenu.DropDownItems.Add(captured.name, null, (_, __) => ApplyQuickTheme(captured));
+            }
             menu.Items.Add(themesMenu);
 
-            menu.Items.Add("Restore Original", null, (_, __) => ApplyQuickTheme("Original State", 11, 4, 1, 8, 255, 255, 255));
+            var startupItem = new ToolStripMenuItem("Start with Windows");
+            startupItem.Checked = StartupHelper.IsEnabled();
+            startupItem.Click += (_, __) =>
+            {
+                bool next = !startupItem.Checked;
+                if (StartupHelper.SetEnabled(next)) startupItem.Checked = StartupHelper.IsEnabled();
+            };
+            menu.Items.Add(startupItem);
+
+            menu.Items.Add("Restore Original", null, (_, __) => ApplyQuickTheme(new LedPreset { name = "Original State", mode = 11, speed = 0, brightness = 1, flag = 8, variant = 0, hex = "#FFFFFF" }));
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Quit Studio", null, (_, __) => RequestExit());
 
@@ -972,6 +1840,7 @@ namespace ZebMaxNinjaRgbStudio
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
             UiDir = Path.Combine(baseDir, "ui");
             ProfilesPath = Path.Combine(baseDir, "profiles.json");
+            AutomationPath = Path.Combine(baseDir, "automation.json");
 
             bool noBrowser = false;
             bool noTray = false;
@@ -984,7 +1853,6 @@ namespace ZebMaxNinjaRgbStudio
                 else if (args[i] == "--port" && i + 1 < args.Length) int.TryParse(args[++i], out requestedPort);
             }
 
-            // Enforce single instance unless running on an explicit test port
             Mutex singleMutex = null;
             if (requestedPort == 0)
             {
@@ -1005,13 +1873,12 @@ namespace ZebMaxNinjaRgbStudio
                 {
                     while (Running)
                     {
-                        if (ReopenEvent.WaitOne(500) && Running)
-                        {
-                            OpenStudioWindow();
-                        }
+                        if (ReopenEvent.WaitOne(500) && Running) OpenStudioWindow();
                     }
                 }) { IsBackground = true }.Start();
             }
+
+            Automation = new AutomationEngine(Controller, AutomationPath, ShowTrayBalloon);
 
             TcpListener listener = new TcpListener(IPAddress.Loopback, requestedPort);
             listener.Start();
@@ -1024,22 +1891,26 @@ namespace ZebMaxNinjaRgbStudio
                 {
                     try
                     {
-                        if (!listener.Pending())
-                        {
-                            Thread.Sleep(25);
-                            continue;
-                        }
+                        if (!listener.Pending()) { Thread.Sleep(25); continue; }
                         TcpClient client = listener.AcceptTcpClient();
                         ThreadPool.QueueUserWorkItem(_ => HandleClient(client));
                     }
-                    catch
-                    {
-                        if (!Running) break;
-                    }
+                    catch { if (!Running) break; }
                 }
                 try { listener.Stop(); } catch { }
             }) { IsBackground = true };
             serverThread.Start();
+
+            // Gentle 1.5s automation monitor (writes to HID only on state transitions)
+            var autoThread = new Thread(() =>
+            {
+                while (Running)
+                {
+                    try { Automation.Tick(); } catch { }
+                    for (int i = 0; i < 15 && Running; i++) Thread.Sleep(100);
+                }
+            }) { IsBackground = true };
+            autoThread.Start();
 
             if (!noBrowser) OpenStudioWindow();
 
@@ -1048,15 +1919,11 @@ namespace ZebMaxNinjaRgbStudio
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 TrayIcon = BuildTrayIcon();
-                if (!noBrowser)
-                {
-                    try
-                    {
-                        TrayIcon.ShowBalloonTip(2000, "ZEB-MAX NINJA 200 RGB Studio", "Running in the System Tray. Right-click for Quick Themes or Quit.", ToolTipIcon.Info);
-                    }
-                    catch { }
-                }
+                var hkForm = new HotkeyForm(id => Automation.HandleHotkey(id));
+                Automation.AttachHotkeyForm(hkForm);
+                if (!noBrowser) ShowTrayBalloon("Running in System Tray. Hotkeys Ctrl+Alt+1..5 active.");
                 Application.Run();
+                try { hkForm.Close(); hkForm.Dispose(); } catch { }
                 try { TrayIcon.Visible = false; TrayIcon.Dispose(); } catch { }
             }
             else

@@ -1,43 +1,69 @@
 # ZEB-MAX NINJA 200 — RGB Studio
 
-A **single-file, zero-install Windows desktop app** for controlling RGB lighting on the **Zebronics ZEB-MAX NINJA 200** mechanical keyboard over wired USB-C — even though Zebronics does not provide official software.
+A **single-file, zero-install Windows desktop app** for unlocking RGB lighting, smart automation, and hidden hardware settings on the **Zebronics ZEB-MAX NINJA 200** mechanical keyboard — even though Zebronics does not provide official software.
 
-Under the hood, the ZEB-MAX NINJA 200 identifies as **`VID_3151&PID_4010`** (`MI_02`, `UsagePage 0xFFFF`, `Usage 0x0002`, internal ID `0x02B4`, firmware `05.05`), exposing the **Shenzhen RongYuan (ROYUAN)** runtime HID Feature Report protocol.
+Under the hood, the ZEB-MAX NINJA 200 identifies as **`VID_3151&PID_4010`** (`MI_02`, `UsagePage 0xFFFF`, `Usage 0x0002`, internal ID `0x02B4`, firmware `05.05`), using the **Shenzhen RongYuan (`yc500`)** runtime HID Feature Report protocol.
+
+## Download
+Grab the latest prebuilt single-file **`ZebMaxNinjaRgbStudio.exe`** from [GitHub Releases](https://github.com/Luciddreamer723/zeb-max-ninja-200-rgb-studio/releases) — no installation, drivers, or extra folders required.
 
 ## Features
-- **Single-file portable Windows app** — all UI assets (`index.html`, `styles.css`, `app.js`) and the custom app icon are embedded right inside `ZebMaxNinjaRgbStudio.exe`. Built with Windows' built-in .NET Framework `csc.exe` (no installs, no admin rights, no cloud).
-- **Windows System Tray integration** — single-instance tray icon with quick access to **Open Studio**, **Quick Themes**, **Restore Original**, and **Quit**.
-- **Interactive 84-key 75% preview** — mirrors the active mode, RGB color, brightness, and speed live, with keystroke ripple preview.
-- **All 26 lighting modes (`0–25`)** — access extended modes beyond the 18 onboard `Fn` shortcuts, true 24-bit custom RGB colors, brightness (`0–4`), speed (`0–4`, automatically inverted to wire format), color source flag (`0x08` Custom / `0x07` Dazzle / palette indices), and direction/variant nibble.
-- **12 Signature Themes + Gentle Mood Rotator** — one-click looks plus slow, flash-safe cycling (`>= 15 s` minimum interval).
-- **Side / Chassis Zone (`SET_SLEDPARAM 0x08`)** — independent control for revisions with side/underglow LEDs (`0–5`).
-- **Per-Key RGB Painter (`SET_USERPIC 0x0C`, Slot 0)** — paint or load presets (*Cyberpunk Split*, *FPS Gold WASD*, *Coding Zones*, *Vaporwave Fade*, *Oceanic Gradient*, *Studio White*). Uses the `gen2` 7-page format with `105 ms` page spacing and a `10 s` cooldown guard, then switches to **Mode 13**.
-- **Local Profiles & Diagnostics** — save/apply/delete/import/export profiles in `profiles.json`, inspect raw registers (`0x8F`, `0x80`, `0x87`, `0x88`, `0x8C`), and one-click **Restore Original** (`Mode 11 | Wire Speed 4 | Brightness 1 | Option 0x08 | #FFFFFF`).
+- **Single-file portable Windows app** — embeds all UI assets and the custom app icon right inside `ZebMaxNinjaRgbStudio.exe`. Built with Windows' built-in .NET Framework `csc.exe` (no admin rights, no cloud).
+- **System Tray + Single-Instance** — right-click tray menu for **Open RGB Studio**, **Quick Themes**, **Start with Windows**, **Restore Original**, and **Quit Studio**.
+- **Interactive 84-key 75% preview** — exact key matrix verified from live `GET_KEYMATRIX (0x89)` (`col × 6 + row`), mirroring active lighting and keystroke ripples.
+- **All 26 Lighting Modes (`0–25`)** — access extended modes beyond the 18 onboard `Fn` shortcuts, 24-bit custom RGB colors, brightness (`0–4`), speed (`0–4`, wire-inverted), color source flag (`0x08` Custom / `0x07` Dazzle / palette indices), direction/variant nibble, side/chassis LEDs (`0x08`), 12 Signature Themes, and a flash-safe **Gentle Mood Rotator** (`>= 15 s`).
+- **Per-Key RGB Painter (`SET_USERPIC 0x0C`, `yc500`)** — paint or load presets (*Cyberpunk Split*, *FPS Gold WASD*, *Coding Zones*, *Vaporwave Fade*, *Oceanic Gradient*, *Studio White*) using the verified `yc500` 7-page 384-byte format (`105 ms` spacing, `10 s` cooldown), activating Mode `13`.
+- **Smart Automation Pack** *(flash-safe, writes only on transitions)*:
+  - **Auto-Switch RGB by Active App / Game** (foreground process detection + one-click **Detect Open Apps** picker)
+  - **Idle Auto-Dim** (dims when AFK via `GetLastInputInfo`, restores automatically on return)
+  - **Global Hotkeys (`Ctrl+Alt+1..5`)** via Win32 `RegisterHotKey`
+  - **Start with Windows** toggle (`HKCU\...\Run`, no admin needed)
+- **Unlocked `yc500` Hardware Tweaks**:
+  - **Key Debounce (`0x11 / 0x91`, `1–10 ms`)** — lower for faster gaming response or raise to reduce switch chatter
+  - **Wireless Sleep Timers (`0x12 / 0x92`)** — BT sleep, 2.4 GHz sleep, BT deep sleep, 2.4 GHz deep sleep
+  - **Keyboard Options (`0x06 / 0x86`)** — Win Lock, WASD ↔ Arrows swap, Main Backlight Off, Side LEDs Off, Mac Mode indicator *(excludes lock bit `128` for safety)*
+  - **Auto-OS Detection (`0x17 / 0x97`)** & live **128-slot Key Matrix viewer (`0x89`)**
+- **Auto 2.4 GHz Receiver Detection** — automatically checks for other `VID_3151` `0xFFFF:0x0002` interfaces if plugged in without USB-C cable.
+- **Profiles & Diagnostics** — local JSON profiles (`profiles.json`), automation settings (`automation.json`), raw register inspector (`0x8F`, `0x80`, `0x87`, `0x88`, `0x8C`), and one-click **Restore Original** (`Mode 11 | Wire Speed 4 | Bri 1 | Opt 0x08 | #FFFFFF`).
+
+## Verified `yc500` Registers (`FW 05.05`, ID `0x02B4`)
+| Register | Opcode | Verified read on Ninja 200 |
+| --- | --- | --- |
+| Firmware revision | `0x80` | `05.05` |
+| Internal USB ID | `0x8F` | `0x02B4` (`692`) |
+| Active profile | `0x85 / 0x05` | `0` |
+| Keyboard options | `0x86 / 0x06` | `0x00` (flags byte 2, WinLock/Mac/WASD/LED bits) |
+| Main RGB LED | `0x87 / 0x07` | Live read/write confirmed |
+| Side LED | `0x88 / 0x08` | Responds (`01 03 04 08 FF FF FF`) |
+| Key matrix | `0x89` | 84 active keys mapped in `col × 6 + row` |
+| User picture (per-key) | `0x8C / 0x0C` | 6 raw 64-byte read pages / 7 × 56-byte write pages (384 bytes) |
+| Fn layer | `0x90` | Live read confirmed |
+| Debounce | `0x91 / 0x11` | `1 ms` (range `1–10`) |
+| Sleep timers | `0x92 / 0x12` | BT `120 s`, 2.4G `120 s`, deep BT `1800 s`, deep 2.4G `1800 s` |
+| Auto-OS detect | `0x97 / 0x17` | `1` (enabled) |
 
 ## Build from source
-Requires Windows with .NET Framework 4.x (built into Windows 10/11):
+Requires Windows 10/11 (built-in .NET Framework 4.x `csc.exe`):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-Outputs a standalone **`ZebMaxNinjaRgbStudio.exe`** you can copy anywhere and double-click (no extra folders needed).
-
-## CLI flags
-- `--no-browser` — run only the backend & tray icon without auto-opening the window.
-- `--port <number>` — bind the `127.0.0.1` loopback API to a fixed port instead of a free ephemeral port.
-- `--dev` — serve `ui\` files from disk beside the `.exe` instead of the embedded resources.
+### CLI flags
+- `--no-browser` — run in tray only without auto-opening the window.
+- `--no-tray` — run headless without a tray icon.
+- `--port <number>` — bind loopback API (`127.0.0.1`) to a fixed port.
+- `--dev` — serve `ui\` assets from disk instead of embedded resources.
 
 ## Safety & Security Notes
-- **No firmware flashing:** Uses runtime HID Feature Reports only (`MI_02`). Does not touch the bootloader or flash firmware images.
-- **Wired USB-C required:** Bluetooth does not expose `MI_02`.
-- **Loopback-only API:** Binds strictly to `127.0.0.1` and requires the `X-Studio: 1` header plus matching origin on all `POST` requests.
-- **Flash/endpoint protection:** `SET_USERPIC (0x0C)` commits to onboard flash on `gen2` firmware. The app enforces `105 ms` spacing between pages and a `10 s` cooldown between uploads.
+- **Zero firmware flashing:** Uses runtime HID Feature Reports only (`MI_02`). Does not touch bootloaders or firmware images.
+- **Loopback-only API:** Binds strictly to `127.0.0.1` and enforces `X-Studio: 1` + origin validation on all `POST` requests.
+- **Keyboard-lock protection:** Option bit `7` (`128`) is always masked off when writing `SET_KBOPTION`.
+- **Flash/endpoint protection:** `SET_USERPIC (0x0C)` commits to onboard flash — `105 ms` page spacing and a `10 s` cooldown are enforced.
 - **Recovery:** Click **Restore Original** in the app or tray menu, or unplug/replug USB.
 
 ## Protocol References
-Built using public community documentation for RongYuan (`0x3151`) HID Feature Report protocols:
-- [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin) (`docs/PROTOCOL.md`)
+- [`dniminenn/sharkfin`](https://github.com/dniminenn/sharkfin) (`docs/PROTOCOL.md`, `cmd.rs`, `mod.rs`)
 - [`roziscoding/akko-5075-rgb`](https://github.com/roziscoding/akko-5075-rgb)
 - [`echtzeit-solutions/monsgeek-akko-linux`](https://github.com/echtzeit-solutions/monsgeek-akko-linux)
 

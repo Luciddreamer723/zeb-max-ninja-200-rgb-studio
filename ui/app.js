@@ -48,42 +48,42 @@
   const SWATCHES = ['#00FFFF', '#FF00AA', '#00FF66', '#FF5500', '#FFB700', '#A855F7', '#3B82F6', '#FF1133', '#FFFFFF', '#CFE8FF', '#84CC16', '#EC4899'];
 
   // 84-key 75% ZEB-MAX NINJA 200 layout. Each row sums to 64 grid units (16u * 4).
-  // matrixCol / matrixRow map to RongYuan gen2 slot = col * 6 + row (126 slots max).
+  // Exact matrixCol / matrixRow read from live hardware GET_KEYMATRIX (0x89) — yc500 slot = col * 6 + row (128 slots).
   const LAYOUT_ROWS = [
     [
       ['Esc',4,0,0,'Escape'],['F1',4,1,0,'F1'],['F2',4,2,0,'F2'],['F3',4,3,0,'F3'],
       ['F4',4,4,0,'F4'],['F5',4,5,0,'F5'],['F6',4,6,0,'F6'],['F7',4,7,0,'F7'],
       ['F8',4,8,0,'F8'],['F9',4,9,0,'F9'],['F10',4,10,0,'F10'],['F11',4,11,0,'F11'],
-      ['F12',4,12,0,'F12'],['Prt',4,13,0,'PrintScreen'],['Pau',4,14,0,'Pause'],['Del',4,15,0,'Delete']
+      ['F12',4,12,0,'F12'],['Prt',4,13,0,'PrintScreen'],['Pau',4,14,0,'Pause'],['Del',4,14,1,'Delete']
     ],
     [
       ['`',4,0,1,'Backquote'],['1',4,1,1,'Digit1'],['2',4,2,1,'Digit2'],['3',4,3,1,'Digit3'],
       ['4',4,4,1,'Digit4'],['5',4,5,1,'Digit5'],['6',4,6,1,'Digit6'],['7',4,7,1,'Digit7'],
       ['8',4,8,1,'Digit8'],['9',4,9,1,'Digit9'],['0',4,10,1,'Digit0'],['-',4,11,1,'Minus'],
-      ['=',4,12,1,'Equal'],['Bksp',8,13,1,'Backspace'],['Home',4,15,1,'Home']
+      ['=',4,12,1,'Equal'],['Bksp',8,13,1,'Backspace'],['Home',4,14,2,'Home']
     ],
     [
       ['Tab',6,0,2,'Tab'],['Q',4,1,2,'KeyQ'],['W',4,2,2,'KeyW'],['E',4,3,2,'KeyE'],
       ['R',4,4,2,'KeyR'],['T',4,5,2,'KeyT'],['Y',4,6,2,'KeyY'],['U',4,7,2,'KeyU'],
       ['I',4,8,2,'KeyI'],['O',4,9,2,'KeyO'],['P',4,10,2,'KeyP'],['[',4,11,2,'BracketLeft'],
-      [']',4,12,2,'BracketRight'],['\\',6,13,2,'Backslash'],['PgUp',4,15,2,'PageUp']
+      [']',4,12,2,'BracketRight'],['\\',6,13,2,'Backslash'],['PgUp',4,14,4,'PageUp']
     ],
     [
       ['Caps',7,0,3,'CapsLock'],['A',4,1,3,'KeyA'],['S',4,2,3,'KeyS'],['D',4,3,3,'KeyD'],
       ['F',4,4,3,'KeyF'],['G',4,5,3,'KeyG'],['H',4,6,3,'KeyH'],['J',4,7,3,'KeyJ'],
       ['K',4,8,3,'KeyK'],['L',4,9,3,'KeyL'],[';',4,10,3,'Semicolon'],["'",4,11,3,'Quote'],
-      ['Enter',9,13,3,'Enter'],['PgDn',4,15,3,'PageDown']
+      ['Enter',9,13,3,'Enter'],['PgDn',4,14,5,'PageDown']
     ],
     [
-      ['Shift',9,0,4,'ShiftLeft'],['Z',4,1,4,'KeyZ'],['X',4,2,4,'KeyX'],['C',4,3,4,'KeyC'],
-      ['V',4,4,4,'KeyV'],['B',4,5,4,'KeyB'],['N',4,6,4,'KeyN'],['M',4,7,4,'KeyM'],
-      [',',4,8,4,'Comma'],['.',4,9,4,'Period'],['/',4,10,4,'Slash'],['Shift',7,12,4,'ShiftRight'],
-      ['↑',4,14,4,'ArrowUp'],['End',4,15,4,'End']
+      ['Shift',9,0,4,'ShiftLeft'],['Z',4,2,4,'KeyZ'],['X',4,3,4,'KeyX'],['C',4,4,4,'KeyC'],
+      ['V',4,5,4,'KeyV'],['B',4,6,4,'KeyB'],['N',4,7,4,'KeyN'],['M',4,8,4,'KeyM'],
+      [',',4,9,4,'Comma'],['.',4,10,4,'Period'],['/',4,11,4,'Slash'],['Shift',7,12,4,'ShiftRight'],
+      ['↑',4,13,4,'ArrowUp'],['End',4,14,3,'End']
     ],
     [
-      ['Ctrl',5,0,5,'ControlLeft'],['Win',5,1,5,'MetaLeft'],['Alt',5,2,5,'AltLeft'],
-      ['Space',25,6,5,'Space'],['Alt',4,10,5,'AltRight'],['Fn',4,11,5,'Fn'],
-      ['Ctrl',4,12,5,'ControlRight'],['←',4,13,5,'ArrowLeft'],['↓',4,14,5,'ArrowDown'],['→',4,15,5,'ArrowRight']
+      ['Ctrl',5,0,5,'ControlLeft'],['Win',5,2,5,'MetaLeft'],['Alt',5,3,5,'AltLeft'],
+      ['Space',25,6,5,'Space'],['Alt',4,8,5,'AltRight'],['Fn',4,9,5,'Fn'],
+      ['Ctrl',4,10,5,'ControlRight'],['←',4,11,5,'ArrowLeft'],['↓',4,12,5,'ArrowDown'],['→',4,13,5,'ArrowRight']
     ]
   ];
 
@@ -788,10 +788,10 @@
   }
 
   async function uploadPerKey() {
-    const rgb = new Array(378).fill(0);
+    const rgb = new Array(384).fill(0);
     state.keys.forEach(k => {
       const slot = k.col * 6 + k.row;
-      if (slot >= 0 && slot < 126) {
+      if (slot >= 0 && slot < 128) {
         const [r, g, b] = hexToRgb(state.keyColors[k.idx]);
         rgb[slot * 3] = r;
         rgb[slot * 3 + 1] = g;
@@ -800,10 +800,9 @@
     });
     $('#btn-pk-upload').disabled = true;
     $('#upload-cooldown').textContent = 'Uploading 7 pages…';
-    $('#pk-log').textContent = 'Sending SET_USERPIC (0x0C) Slot 0 (105 ms spacing between pages)…';
+    $('#pk-log').textContent = 'Sending yc500 SET_USERPIC (0x0C, 384 bytes, 105 ms spacing between pages)…';
     try {
       const res = await apiPost('/api/userpic/upload', {
-        slot: 0,
         brightness: state.brightness,
         switchToMode13: true,
         rgb
@@ -814,7 +813,7 @@
         state.variant = 0;
         updateSummaryUI();
         $('#pk-log').textContent = (res.logs || []).join('\n') + '\n\nUpload complete. Mode 13 activated.';
-        toast('Uploaded per-key design to Slot 0 (Mode 13)');
+        toast('Uploaded per-key design (yc500 Mode 13)');
         startCooldown(res.cooldownSec || 10);
       } else {
         $('#pk-log').textContent = 'ERROR: ' + (res.error || 'Upload failed') + (res.logs ? '\n' + res.logs.join('\n') : '');
@@ -1081,7 +1080,7 @@
     });
 
     $('#btn-read-userpic').addEventListener('click', async () => {
-      $('#diag-log').textContent = 'Reading GET_USERPIC (0x8C) pages 0..6…';
+      $('#diag-log').textContent = 'Reading GET_USERPIC (0x8C) yc500 pages 0..5…';
       try {
         const r = await apiGet('/api/userpic/read');
         if (r.ok) {
@@ -1098,6 +1097,265 @@
     });
   }
 
+  // ===== Smart Automation Tab =====
+  let autoConfig = null;
+
+  function populateThemeOptions(selectEl, selectedName) {
+    selectEl.innerHTML = '';
+    THEMES.forEach(t => {
+      const opt = document.createElement('option');
+      opt.value = t.id;
+      opt.textContent = `${t.name} (M${t.mode})`;
+      if (t.name === selectedName || t.id === selectedName) opt.selected = true;
+      selectEl.appendChild(opt);
+    });
+  }
+
+  function renderAutomationUI(data) {
+    if (!data || !data.config) return;
+    autoConfig = data.config;
+    $('#chk-auto-switch').checked = !!autoConfig.autoSwitchEnabled;
+    $('#chk-idle-dim').checked = !!autoConfig.idleDimEnabled;
+    $('#input-idle-min').value = String(autoConfig.idleMinutes || 5);
+    $('#input-idle-bri').value = String(autoConfig.idleBrightness != null ? autoConfig.idleBrightness : 0);
+    $('#chk-hotkeys-enabled').checked = autoConfig.hotkeysEnabled !== false;
+    $('#chk-startup').checked = !!data.startup;
+    $('#auto-status-text').textContent = data.statusText || 'Idle';
+    $('#auto-fg-label').textContent = 'Foreground: ' + (data.foreground || '—');
+
+    const hkList = $('#hotkey-list');
+    hkList.innerHTML = '';
+    (autoConfig.hotkeys || []).forEach(slot => {
+      const row = document.createElement('div');
+      row.className = 'hotkey-row';
+      const kbd = document.createElement('span');
+      kbd.className = 'hotkey-kbd';
+      kbd.textContent = slot.combo;
+      const sel = document.createElement('select');
+      populateThemeOptions(sel, slot.label);
+      sel.addEventListener('change', () => {
+        const th = THEMES.find(t => t.id === sel.value);
+        if (th) {
+          slot.label = th.name; slot.mode = th.mode; slot.speed = th.speed;
+          slot.brightness = th.brightness; slot.flag = th.flag; slot.variant = th.variant; slot.hex = th.hex;
+        }
+      });
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.setAttribute('switch', '');
+      chk.setAttribute('role', 'switch');
+      chk.checked = !!slot.enabled;
+      chk.addEventListener('change', () => { slot.enabled = chk.checked; });
+      row.append(kbd, sel, chk);
+      hkList.appendChild(row);
+    });
+
+    const rList = $('#rules-list');
+    rList.innerHTML = '';
+    if (!autoConfig.rules || !autoConfig.rules.length) {
+      rList.innerHTML = '<div class="card-note">No app rules yet. Add a game or app above!</div>';
+      return;
+    }
+    autoConfig.rules.forEach((rule, idx) => {
+      const safeHex = /^#[0-9a-fA-F]{6}$/.test(rule.hex || '') ? rule.hex : '#00FFFF';
+      const row = document.createElement('div');
+      row.className = 'rule-row';
+      const chk = document.createElement('input');
+      chk.type = 'checkbox';
+      chk.checked = !!rule.enabled;
+      chk.addEventListener('change', () => { rule.enabled = chk.checked; });
+      const info = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.className = 'mono';
+      strong.textContent = rule.process;
+      const sub = document.createElement('div');
+      sub.className = 'card-note';
+      sub.textContent = `→ ${rule.label || 'Custom'} (M${rule.mode}, Bri ${rule.brightness}, ${safeHex})`;
+      info.append(strong, sub);
+      const sw = document.createElement('span');
+      sw.className = 'chip-swatch';
+      sw.style.background = safeHex;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'btn btn-sm btn-ghost';
+      del.textContent = 'Delete';
+      del.addEventListener('click', () => {
+        autoConfig.rules.splice(idx, 1);
+        renderAutomationUI({ config: autoConfig, startup: $('#chk-startup').checked, statusText: $('#auto-status-text').textContent, foreground: '' });
+      });
+      row.append(chk, info, sw, del);
+      rList.appendChild(row);
+    });
+  }
+
+  async function loadAutomation() {
+    try {
+      const data = await apiGet('/api/automation');
+      renderAutomationUI(data);
+    } catch {}
+  }
+
+  function bindAutomationEvents() {
+    populateThemeOptions($('#rule-theme'), 'cyberpunk');
+    $('#btn-detect-apps').addEventListener('click', async () => {
+      try {
+        const res = await apiGet('/api/apps');
+        const dl = $('#open-apps-list');
+        dl.innerHTML = '';
+        (res.apps || []).forEach(a => {
+          const opt = document.createElement('option');
+          opt.value = a;
+          dl.appendChild(opt);
+        });
+        toast(`Found ${(res.apps || []).length} open apps — pick from the box`);
+      } catch (err) {
+        toast('Could not detect apps: ' + err.message, true);
+      }
+    });
+
+    $('#add-rule-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!autoConfig) return;
+      const proc = $('#rule-process').value.trim().replace(/\.exe$/i, '');
+      if (!proc) return;
+      const th = THEMES.find(t => t.id === $('#rule-theme').value) || THEMES[0];
+      autoConfig.rules.push({
+        process: proc, enabled: true, label: th.name,
+        mode: th.mode, speed: th.speed, brightness: th.brightness, flag: th.flag, variant: th.variant, hex: th.hex
+      });
+      $('#rule-process').value = '';
+      renderAutomationUI({ config: autoConfig, startup: $('#chk-startup').checked, statusText: $('#auto-status-text').textContent, foreground: '' });
+    });
+
+    $('#chk-startup').addEventListener('change', async (e) => {
+      try {
+        const res = await apiPost('/api/startup', { enabled: e.target.checked });
+        e.target.checked = !!res.enabled;
+        toast(res.enabled ? 'Enabled Start with Windows (tray mode)' : 'Disabled Start with Windows');
+      } catch (err) {
+        toast('Startup toggle failed: ' + err.message, true);
+      }
+    });
+
+    $('#btn-auto-save').addEventListener('click', async () => {
+      if (!autoConfig) return;
+      autoConfig.autoSwitchEnabled = $('#chk-auto-switch').checked;
+      autoConfig.idleDimEnabled = $('#chk-idle-dim').checked;
+      autoConfig.idleMinutes = Number($('#input-idle-min').value) || 5;
+      autoConfig.idleBrightness = Number($('#input-idle-bri').value) || 0;
+      autoConfig.hotkeysEnabled = $('#chk-hotkeys-enabled').checked;
+      try {
+        const res = await apiPost('/api/automation', autoConfig);
+        if (res.ok) {
+          renderAutomationUI(res.state);
+          toast('Saved automation & global hotkeys (Ctrl+Alt+1..5)');
+        } else {
+          toast(res.error || 'Save failed', true);
+        }
+      } catch (err) {
+        toast('Save error: ' + err.message, true);
+      }
+    });
+  }
+
+  // ===== Hardware Tweaks Tab (yc500) =====
+  async function loadHardware(silent = false) {
+    try {
+      const h = await apiGet('/api/hardware');
+      if (!h.ok) {
+        $('#hw-log').textContent = h.error || 'Hardware read failed.';
+        return;
+      }
+      $('#input-debounce').value = String(h.debounceMs);
+      $('#val-debounce').textContent = `${h.debounceMs} ms`;
+      syncSliderVars($('#input-debounce'));
+      $('#chk-hw-winlock').checked = !!h.winLock;
+      $('#chk-hw-wasdswap').checked = !!h.wasdSwap;
+      $('#chk-hw-autoos').checked = !!h.autoOs;
+      $('#chk-hw-ledoff').checked = !!h.ledOff;
+      $('#chk-hw-sidedoff').checked = !!h.sideLedOff;
+      $('#hw-mac-badge').textContent = 'Mac Mode: ' + (h.macMode ? 'On' : 'Off');
+      $('#input-sleep-bt').value = String(h.sleepBtSec);
+      $('#input-sleep-24').value = String(h.sleep24gSec);
+      $('#input-deep-bt').value = String(h.deepBtSec);
+      $('#input-deep-24').value = String(h.deep24gSec);
+      $('#hw-log').textContent =
+        `Family: yc500 | Profile: ${h.profile} | Raw flags: 0x${h.rawFlags.toString(16).toUpperCase().padStart(2,'0')}\n` +
+        `GET_DEBOUNCE  (0x91): ${h.rawDeb}\nGET_SLEEPTIME (0x92): ${h.rawSleep}\nGET_KBOPTION  (0x86): ${h.rawOpt}\nGET_AUTO_OS   (0x97): ${h.rawOs}`;
+      if (!silent) toast('Loaded live yc500 hardware settings');
+    } catch (err) {
+      $('#hw-log').textContent = 'Error: ' + err.message;
+    }
+  }
+
+  function bindHardwareEvents() {
+    $('#input-debounce').addEventListener('input', (e) => {
+      $('#val-debounce').textContent = `${e.target.value} ms`;
+      syncSliderVars(e.target);
+    });
+    $('#btn-hw-refresh').addEventListener('click', () => loadHardware(false));
+    $('#btn-hw-save-debounce').addEventListener('click', async () => {
+      const ms = Number($('#input-debounce').value) || 1;
+      const res = await apiPost('/api/hardware/debounce', { debounceMs: ms });
+      if (res.ok) toast(`Debounce set to ${res.debounceMs} ms`);
+      else toast(res.error || 'Failed', true);
+      loadHardware(true);
+    });
+
+    const saveOpts = async () => {
+      const res = await apiPost('/api/hardware/options', {
+        winLock: $('#chk-hw-winlock').checked,
+        wasdSwap: $('#chk-hw-wasdswap').checked,
+        ledOff: $('#chk-hw-ledoff').checked,
+        sideLedOff: $('#chk-hw-sidedoff').checked
+      });
+      if (res.ok) toast('Updated keyboard options');
+      else toast(res.error || 'Failed', true);
+    };
+    $('#chk-hw-winlock').addEventListener('change', saveOpts);
+    $('#chk-hw-wasdswap').addEventListener('change', saveOpts);
+    $('#chk-hw-ledoff').addEventListener('change', saveOpts);
+    $('#chk-hw-sidedoff').addEventListener('change', saveOpts);
+    $('#chk-hw-autoos').addEventListener('change', async (e) => {
+      const res = await apiPost('/api/hardware/autoos', { autoOs: e.target.checked });
+      if (res.ok) toast(`Auto-OS detection ${res.autoOs ? 'enabled' : 'disabled'}`);
+      else toast(res.error || 'Failed', true);
+    });
+
+    $('#btn-hw-sleep-default').addEventListener('click', () => {
+      $('#input-sleep-bt').value = '120';
+      $('#input-sleep-24').value = '120';
+      $('#input-deep-bt').value = '1800';
+      $('#input-deep-24').value = '1800';
+    });
+    $('#btn-hw-save-sleep').addEventListener('click', async () => {
+      const res = await apiPost('/api/hardware/sleep', {
+        sleepBtSec: parseInt($('#input-sleep-bt').value, 10) || 0,
+        sleep24gSec: parseInt($('#input-sleep-24').value, 10) || 0,
+        deepBtSec: parseInt($('#input-deep-bt').value, 10) || 0,
+        deep24gSec: parseInt($('#input-deep-24').value, 10) || 0
+      });
+      if (res.ok) toast('Updated wireless sleep timers');
+      else toast(res.error || 'Failed', true);
+      loadHardware(true);
+    });
+
+    $('#btn-hw-read-matrix').addEventListener('click', async () => {
+      $('#hw-log').textContent = 'Reading GET_KEYMATRIX (0x89) pages 0..7…';
+      try {
+        const m = await apiGet('/api/hardware/matrix');
+        if (m.ok) {
+          const lines = (m.slots || []).map(s => `[${s.slot}:c${s.col}r${s.row}=${s.bytes}]`);
+          $('#hw-log').textContent = `Mapped slots (${m.count}):\n` + lines.join(' ');
+        } else {
+          $('#hw-log').textContent = m.error || 'Read failed';
+        }
+      } catch (err) {
+        $('#hw-log').textContent = 'Error: ' + err.message;
+      }
+    });
+  }
+
   // Boot
   buildKeyboard();
   renderThemes();
@@ -1106,8 +1364,12 @@
   renderPkPresets();
   initTabs();
   bindEvents();
+  bindAutomationEvents();
+  bindHardwareEvents();
   updateSummaryUI();
   loadProfiles();
+  loadAutomation();
+  loadHardware(true);
   refreshStatus(true);
   requestAnimationFrame(renderPreview);
 })();

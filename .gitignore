@@ -7,6 +7,7 @@ obj/
 
 # Local user data & logs
 profiles.json
+automation.json
 *.log
 
 # OS / editor artifacts
