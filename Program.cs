@@ -241,6 +241,7 @@ namespace ZebMaxNinjaRgbStudio
         private readonly object _lock = new object();
         private DateTime _lastUserPicUploadUtc = DateTime.MinValue;
         private DateTime _lastLedWriteUtc = DateTime.MinValue;
+        private DateTime _lastHandleCloseUtc = DateTime.MinValue;
         private const int REPORT_LEN = 65;
 
         // Verified original state captured before any modifications:
@@ -315,6 +316,12 @@ namespace ZebMaxNinjaRgbStudio
 
         private IntPtr OpenDevice(out string path, out string vidPid, out bool isWireless, out int error)
         {
+            // Give yc500 USB control endpoint a brief breather between back-to-back open/close cycles
+            double sinceClose = (DateTime.UtcNow - _lastHandleCloseUtc).TotalMilliseconds;
+            if (_lastHandleCloseUtc != DateTime.MinValue && sinceClose >= 0 && sinceClose < 45)
+            {
+                Thread.Sleep((int)(45 - sinceClose));
+            }
             error = 0;
             path = HidNative.FindKeyboardConfigPath(out vidPid, out isWireless);
             if (path == null)
@@ -328,6 +335,12 @@ namespace ZebMaxNinjaRgbStudio
                 error = Marshal.GetLastWin32Error();
             }
             return h;
+        }
+
+        private void CloseDevice(IntPtr h)
+        {
+            HidNative.CloseHandle(h);
+            _lastHandleCloseUtc = DateTime.UtcNow;
         }
 
         private byte[] Transact(IntPtr h, byte[] tx, int delayMs, out bool setOk, out bool getOk, out int err)
@@ -356,6 +369,27 @@ namespace ZebMaxNinjaRgbStudio
             byte[] rx = Transact(h, tx, delayMs, out setOk, out getOk, out err);
             ok = setOk && getOk;
             return rx;
+        }
+
+        // Retries echo-bearing GET opcodes until rx[1] == cmd so stale/zeroed yc500 frames never leak to the UI.
+        private byte[] SendGetEcho(IntPtr h, byte cmd, int baseDelayMs, out bool ok)
+        {
+            byte[] last = new byte[REPORT_LEN];
+            ok = false;
+            for (int attempt = 0; attempt < 4; attempt++)
+            {
+                int wait = baseDelayMs + attempt * 35;
+                bool tOk;
+                byte[] rx = SendGet(h, cmd, 0, 0, wait, out tOk);
+                last = rx;
+                if (tOk && rx[1] == cmd)
+                {
+                    ok = true;
+                    return rx;
+                }
+                Thread.Sleep(40);
+            }
+            return last;
         }
 
         private Dictionary<string, object> ParseLedResponse(byte[] rx, byte expectedCmd)
@@ -403,11 +437,11 @@ namespace ZebMaxNinjaRgbStudio
                 try
                 {
                     bool okVer, okRev, okLed, okSled, okProf;
-                    byte[] rVer = SendGet(h, 0x8F, 0, 0, 40, out okVer);
-                    byte[] rRev = SendGet(h, 0x80, 0, 0, 40, out okRev);
-                    byte[] rLed = SendGet(h, 0x87, 0, 0, 50, out okLed);
-                    byte[] rSled = SendGet(h, 0x88, 0, 0, 45, out okSled);
-                    byte[] rProf = SendGet(h, 0x85, 0, 0, 40, out okProf);
+                    byte[] rVer = SendGetEcho(h, 0x8F, 70, out okVer);
+                    byte[] rRev = SendGetEcho(h, 0x80, 70, out okRev);
+                    byte[] rLed = SendGetEcho(h, 0x87, 70, out okLed);
+                    byte[] rSled = SendGetEcho(h, 0x88, 70, out okSled);
+                    byte[] rProf = SendGetEcho(h, 0x85, 70, out okProf);
 
                     string devId = okVer && rVer[1] == 0x8F
                         ? string.Format("0x{0:X2}{1:X2} ({2})", rVer[3], rVer[2], (rVer[3] << 8) | rVer[2])
@@ -444,7 +478,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "original", OriginalPreset }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -473,11 +507,11 @@ namespace ZebMaxNinjaRgbStudio
                 try
                 {
                     bool okDeb, okSlp, okOpt, okOs, okProf;
-                    byte[] rProf = SendGet(h, 0x85, 0, 0, 45, out okProf);
-                    byte[] rOpt = SendGet(h, 0x86, 0, 0, 45, out okOpt);
-                    byte[] rDeb = SendGet(h, 0x91, 0, 0, 45, out okDeb);
-                    byte[] rSlp = SendGet(h, 0x92, 0, 0, 45, out okSlp);
-                    byte[] rOs = SendGet(h, 0x97, 0, 0, 45, out okOs);
+                    byte[] rProf = SendGetEcho(h, 0x85, 70, out okProf);
+                    byte[] rOpt = SendGetEcho(h, 0x86, 70, out okOpt);
+                    byte[] rDeb = SendGetEcho(h, 0x91, 70, out okDeb);
+                    byte[] rSlp = SendGetEcho(h, 0x92, 70, out okSlp);
+                    byte[] rOs = SendGetEcho(h, 0x97, 70, out okOs);
 
                     int flags = (okOpt && rOpt[1] == 0x86) ? rOpt[3] : 0;
                     int fnMatrix = (okOpt && rOpt[1] == 0x86) ? rOpt[4] : 0;
@@ -520,7 +554,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "rawOs", ToHex(rOs, 1, 10) }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -551,7 +585,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "rx", ToHex(rx, 1, 10) }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -595,7 +629,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "rx", ToHex(rx, 1, 12) }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -645,7 +679,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "rx", ToHex(rx, 1, 10) }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -674,7 +708,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "rx", ToHex(rx, 1, 10) }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -717,7 +751,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "slots", slots }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -768,10 +802,10 @@ namespace ZebMaxNinjaRgbStudio
                     bool setOk = HidNative.HidD_SetFeature(h, tx, REPORT_LEN);
                     int setErr = setOk ? 0 : Marshal.GetLastWin32Error();
                     _lastLedWriteUtc = DateTime.UtcNow;
-                    Thread.Sleep(90);
+                    Thread.Sleep(140);
 
                     bool getOk;
-                    byte[] rx = SendGet(h, getCmd, 0, 0, 60, out getOk);
+                    byte[] rx = SendGetEcho(h, getCmd, 80, out getOk);
                     var parsed = ParseLedResponse(rx, getCmd);
 
                     return new Dictionary<string, object>
@@ -783,7 +817,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "state", parsed }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -837,7 +871,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "nonZero", nonZero }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
 
@@ -954,7 +988,7 @@ namespace ZebMaxNinjaRgbStudio
                         { "logs", logs }
                     };
                 }
-                finally { HidNative.CloseHandle(h); }
+                finally { CloseDevice(h); }
             }
         }
     }

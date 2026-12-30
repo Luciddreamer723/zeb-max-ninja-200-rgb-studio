@@ -1356,7 +1356,7 @@
     });
   }
 
-  // Boot
+  // Boot (serialize hardware reads to avoid overlapping yc500 HID control transfers)
   buildKeyboard();
   renderThemes();
   renderModes();
@@ -1367,9 +1367,11 @@
   bindAutomationEvents();
   bindHardwareEvents();
   updateSummaryUI();
-  loadProfiles();
-  loadAutomation();
-  loadHardware(true);
-  refreshStatus(true);
+  (async () => {
+    await refreshStatus(true);
+    await loadHardware(true);
+    await loadAutomation();
+    await loadProfiles();
+  })();
   requestAnimationFrame(renderPreview);
 })();
