@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>ZEB-MAX NINJA 200 — RGB Studio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="2" y="6" width="24" height="16" rx="4" stroke="currentColor" stroke-width="2"/>
+            <path d="M6.5 11.5h2M10.5 11.5h2M14.5 11.5h2M18.5 11.5h3M6.5 16h3M11 16h6M18.5 16h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="brand-copy">
+          <h1>ZEB-MAX NINJA 200 <span class="brand-tag">RGB STUDIO</span></h1>
+          <p class="brand-sub" id="device-subtitle">RongYuan USB HID · 3151:4010 · MI_02</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="status-pill" id="status-pill" data-state="connecting" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="status-text">Connecting…</span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="btn-refresh" title="Re-read hardware state">Refresh</button>
+        <button type="button" class="btn btn-warning" id="btn-restore" title="Restore original state (Mode 11, #FFFFFF, Bri 1)">Restore Original</button>
+        <button type="button" class="btn btn-ghost btn-icon" id="btn-quit" title="Stop Studio backend & exit" aria-label="Quit Studio">✕</button>
+      </div>
+    </header>
+
+    <section class="hero-stage" aria-label="Interactive 84-key keyboard preview">
+      <div class="hero-meta">
+        <div class="live-chip">
+          <span class="chip-label">LIVE MODE</span>
+          <span class="chip-value" id="hero-mode-label">Mode 11 · Kaleidoscope</span>
+        </div>
+        <div class="live-chip">
+          <span class="chip-label">COLOR</span>
+          <span class="chip-swatch" id="hero-swatch"></span>
+          <span class="chip-value mono" id="hero-color-label">#FFFFFF</span>
+        </div>
+        <div class="live-chip">
+          <span class="chip-label">BRI / SPD</span>
+          <span class="chip-value mono" id="hero-bs-label">1 / 0</span>
+        </div>
+        <div class="live-chip hero-hint" id="hero-hint">
+          Type any key to preview ripple · Switch to Per-Key RGB tab to paint keys
+        </div>
+      </div>
+
+      <div class="chassis-wrap">
+        <div class="chassis" id="keyboard-chassis">
+          <div class="chassis-underglow" id="chassis-underglow" aria-hidden="true"></div>
+          <div class="keyboard-grid" id="keyboard-grid" role="group" aria-label="84-key layout"></div>
+        </div>
+      </div>
+    </section>
+
+    <nav class="tabs-bar" aria-label="Studio sections">
+      <div class="tablist" focusgroup="tablist nomemory" role="tablist" aria-label="RGB Studio controls">
+        <button type="button" role="tab" id="tab-studio" aria-selected="true" focusgroupstart data-tab="studio">Studio Effects</button>
+        <button type="button" role="tab" id="tab-perkey" aria-selected="false" data-tab="perkey">Per-Key RGB</button>
+        <button type="button" role="tab" id="tab-profiles" aria-selected="false" data-tab="profiles">Profiles</button>
+        <button type="button" role="tab" id="tab-diag" aria-selected="false" data-tab="diag">Diagnostics</button>
+      </div>
+      <div class="apply-bar">
+        <label class="toggle-inline">
+          <input type="checkbox" id="chk-auto-apply" checked>
+          <span>Live apply</span>
+        </label>
+        <button type="button" class="btn btn-primary" id="btn-apply-main">Apply to Keyboard</button>
+      </div>
+    </nav>
+
+    <main class="panels-grid">
+      <!-- PANEL 1: STUDIO EFFECTS -->
+      <div role="tabpanel" aria-labelledby="tab-studio" id="panel-studio" class="tabpanel" tabindex="0">
+        <div class="panel-inner studio-layout">
+          <div class="card card-span">
+            <div class="card-head">
+              <h2>Signature Themes</h2>
+              <span class="card-note">One-click studio looks</span>
+            </div>
+            <div class="theme-grid" id="theme-grid"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Color &amp; Signal</h2>
+              <span class="card-note mono" id="packet-preview">07 0B 04 01 08 FF FF FF</span>
+            </div>
+
+            <div class="color-row">
+              <label class="color-picker-wrap" for="input-color">
+                <input type="color" id="input-color" value="#00ffff" aria-label="RGB color picker">
+                <span class="color-picker-meta">
+                  <strong>Custom RGB</strong>
+                  <span class="mono" id="rgb-tuple">0, 255, 255</span>
+                </span>
+              </label>
+              <div class="hex-box">
+                <label for="input-hex">Hex</label>
+                <input type="text" id="input-hex" value="#00FFFF" maxlength="7" spellcheck="false" autocomplete="off" class="mono">
+              </div>
+            </div>
+
+            <div class="quick-swatches" id="quick-swatches" aria-label="Quick color swatches"></div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="input-brightness">Brightness</label>
+                <span class="mono" id="val-brightness">4 / 4</span>
+              </div>
+              <input type="range" id="input-brightness" min="0" max="4" step="1" value="4">
+            </div>
+
+            <div class="slider-group">
+              <div class="slider-head">
+                <label for="input-speed">Animation Speed</label>
+                <span class="mono" id="val-speed">2 / 4</span>
+              </div>
+              <input type="range" id="input-speed" min="0" max="4" step="1" value="2">
+            </div>
+
+            <div class="options-grid">
+              <div class="field">
+                <label for="select-flag">Color Source Flag</label>
+                <select id="select-flag">
+                  <option value="8" selected>0x08 — Custom RGB (solid / tinted)</option>
+                  <option value="7">0x07 — Dazzle / Rainbow cycle</option>
+                  <option value="0">0x00 — Palette 0 / Red (or Mode 22/23 alt)</option>
+                  <option value="1">0x01 — Palette 1</option>
+                  <option value="2">0x02 — Palette 2</option>
+                  <option value="3">0x03 — Palette 3</option>
+                  <option value="4">0x04 — Palette 4 (or Mode 22/23 fixed)</option>
+                  <option value="5">0x05 — Palette 5</option>
+                  <option value="6">0x06 — Palette 6</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="select-variant">Direction / Variant</label>
+                <select id="select-variant">
+                  <option value="0">0 — Default</option>
+                  <option value="1">1 — Reverse / Alt 1</option>
+                  <option value="2">2 — Alt 2</option>
+                  <option value="3">3 — Alt 3</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="card-head compact">
+              <h3>Side / Chassis Zone <span class="badge">0x08</span></h3>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-sync-side">Match Main</button>
+            </div>
+            <div class="side-controls">
+              <select id="select-side-mode" aria-label="Side LED mode">
+                <option value="0">0 — Off</option>
+                <option value="1" selected>1 — Constant</option>
+                <option value="2">2 — Breathing</option>
+                <option value="3">3 — Neon</option>
+                <option value="4">4 — Wave</option>
+                <option value="5">5 — Ripple</option>
+              </select>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-apply-side">Apply Side</button>
+            </div>
+          </div>
+
+          <div class="card card-modes">
+            <div class="card-head">
+              <h2>All 26 Lighting Modes</h2>
+              <div class="filter-pills" role="group" aria-label="Filter modes">
+                <button type="button" class="pill active" data-mode-filter="all">All (26)</button>
+                <button type="button" class="pill" data-mode-filter="ext">Extended (18–25)</button>
+              </div>
+            </div>
+            <div class="modes-grid" id="modes-grid"></div>
+          </div>
+
+          <div class="card card-span">
+            <div class="card-head">
+              <div>
+                <h2>Gentle Mood Rotator</h2>
+                <span class="card-note">Flash-safe slow cycling between themes (minimum 15 s interval)</span>
+              </div>
+              <label class="switch-label">
+                <span>Active</span>
+                <input type="checkbox" switch role="switch" id="chk-rotator">
+              </label>
+            </div>
+            <div class="rotator-bar">
+              <div class="field-inline">
+                <label for="select-rotator-interval">Interval</label>
+                <select id="select-rotator-interval">
+                  <option value="15">15 seconds</option>
+                  <option value="30" selected>30 seconds</option>
+                  <option value="60">1 minute</option>
+                  <option value="180">3 minutes</option>
+                  <option value="300">5 minutes</option>
+                </select>
+              </div>
+              <div class="rotator-themes" id="rotator-themes"></div>
+              <span class="mono rotator-status" id="rotator-status">Idle</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 2: PER-KEY RGB -->
+      <div role="tabpanel" aria-labelledby="tab-perkey" id="panel-perkey" class="tabpanel" hidden="until-found">
+        <div class="panel-inner perkey-layout">
+          <div class="card">
+            <div class="card-head">
+              <h2>Brush &amp; Tools</h2>
+              <span class="card-note">Click or drag on the keyboard above</span>
+            </div>
+            <div class="color-row">
+              <label class="color-picker-wrap" for="paint-color">
+                <input type="color" id="paint-color" value="#ff00aa" aria-label="Per-key brush color">
+                <span class="color-picker-meta">
+                  <strong>Brush Color</strong>
+                  <span class="mono" id="paint-hex-label">#FF00AA</span>
+                </span>
+              </label>
+              <div class="tool-buttons" role="group" aria-label="Paint tools">
+                <button type="button" class="btn btn-sm btn-secondary active" data-tool="paint">Paint</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-tool="erase">Off</button>
+                <button type="button" class="btn btn-sm btn-ghost" data-tool="pick">Pick</button>
+              </div>
+            </div>
+            <div class="quick-swatches" id="paint-swatches"></div>
+            <div class="zone-actions">
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-pk-fill">Fill All</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-pk-clear">Clear All</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-pk-wasd">Paint WASD</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-pk-arrows">Paint Arrows</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-pk-frow">Paint F-Row</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Per-Key Presets</h2>
+              <span class="card-note">Instant 84-key layouts</span>
+            </div>
+            <div class="preset-list" id="pk-preset-list"></div>
+          </div>
+
+          <div class="card card-span">
+            <div class="card-head">
+              <div>
+                <h2>Upload to Keyboard <span class="badge">SET_USERPIC 0x0C · Slot 0</span></h2>
+                <span class="card-note">Uses gen2 7-page format (105 ms page spacing) and switches to Mode 13. Enforces a 10 s cooldown to protect USB &amp; flash.</span>
+              </div>
+              <div class="upload-actions">
+                <span class="mono" id="upload-cooldown">Ready</span>
+                <button type="button" class="btn btn-primary" id="btn-pk-upload">Upload &amp; Activate Mode 13</button>
+              </div>
+            </div>
+            <pre class="log-box mono" id="pk-log" aria-live="polite">Per-key matrix ready (126 slots × RGB = 378 bytes, column × 6 + row).
+Note: Exact slot mapping may differ slightly on FW 05.05 — test with a high-contrast preset like "FPS Gold WASD" or "Cyberpunk Split".</pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 3: PROFILES -->
+      <div role="tabpanel" aria-labelledby="tab-profiles" id="panel-profiles" class="tabpanel" hidden="until-found">
+        <div class="panel-inner profiles-layout">
+          <div class="card">
+            <div class="card-head">
+              <h2>Save Current Setup</h2>
+              <span class="card-note">Stored locally in profiles.json</span>
+            </div>
+            <form class="save-form" id="save-profile-form">
+              <label for="profile-name" class="sr-only">Profile name</label>
+              <input type="text" id="profile-name" placeholder="e.g. Late Night Coding" maxlength="48" required>
+              <button type="submit" class="btn btn-primary">Save Profile</button>
+            </form>
+            <div class="io-actions">
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-export-profiles">Export JSON</button>
+              <label class="btn btn-sm btn-ghost file-btn">
+                Import JSON
+                <input type="file" id="input-import-profiles" accept=".json,application/json" hidden>
+              </label>
+            </div>
+          </div>
+
+          <div class="card card-span">
+            <div class="card-head">
+              <h2>Saved Profiles</h2>
+              <span class="card-note" id="profile-count">0 saved</span>
+            </div>
+            <div class="profiles-list" id="profiles-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 4: DIAGNOSTICS -->
+      <div role="tabpanel" aria-labelledby="tab-diag" id="panel-diag" class="tabpanel" hidden="until-found">
+        <div class="panel-inner diag-layout">
+          <div class="card">
+            <div class="card-head">
+              <h2>Hardware Identity</h2>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-diag-refresh">Re-query</button>
+            </div>
+            <dl class="kv-grid" id="diag-kv">
+              <dt>USB VID:PID</dt><dd class="mono" id="d-vidpid">—</dd>
+              <dt>Interface</dt><dd class="mono" id="d-iface">—</dd>
+              <dt>Internal ID</dt><dd class="mono" id="d-devid">—</dd>
+              <dt>Firmware</dt><dd class="mono" id="d-fw">—</dd>
+              <dt>Active Profile</dt><dd class="mono" id="d-prof">—</dd>
+              <dt>Main LED (0x87)</dt><dd class="mono" id="d-led">—</dd>
+              <dt>Side LED (0x88)</dt><dd class="mono" id="d-sled">—</dd>
+              <dt>Saved Original</dt><dd class="mono">0B 04 01 08 FF FF FF</dd>
+            </dl>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Raw Register Inspector</h2>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-read-userpic">Read GET_USERPIC (0x8C)</button>
+            </div>
+            <pre class="log-box mono" id="diag-log">Waiting for hardware snapshot…</pre>
+          </div>
+
+          <div class="card card-span">
+            <div class="card-head">
+              <h2>Safety &amp; Hardware Notes</h2>
+            </div>
+            <ul class="notes-list">
+              <li><strong>Zero firmware flashing:</strong> Communicates strictly through runtime HID Feature Reports on <code>MI_02</code> (<code>UsagePage 0xFFFF</code>, <code>Usage 0x0002</code>).</li>
+              <li><strong>Wired USB-C required:</strong> Bluetooth does not expose the RongYuan configuration interface.</li>
+              <li><strong>Flash safety:</strong> Rapid <code>SET_USERPIC (0x0C)</code> writes commit to onboard flash and can stall the USB control endpoint. Studio enforces 105 ms page spacing and a 10 s cooldown.</li>
+              <li><strong>Recovery:</strong> Click <strong>Restore Original</strong> anytime to write back your original captured state (<code>Mode 11 | Wire Speed 4 | Bri 1 | Opt 0x08 | #FFFFFF</code>), or replug USB.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

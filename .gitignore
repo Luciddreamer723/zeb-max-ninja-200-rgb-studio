@@ -1,0 +1,16 @@
+# Build outputs
+*.exe
+*.pdb
+*.obj
+bin/
+obj/
+
+# Local user data & logs
+profiles.json
+*.log
+
+# OS / editor artifacts
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
